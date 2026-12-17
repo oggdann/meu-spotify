@@ -1,5 +1,6 @@
 node_modules/
 .vercel/
+.reconexao/
 .env
 .env.*
 !.env.example

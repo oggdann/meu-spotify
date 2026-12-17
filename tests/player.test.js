@@ -337,7 +337,7 @@ test('wall shows the posting date in Bahia and the public playlist preview',()=>
   const h=playerHarness(()=>Promise.resolve(publicJson({})));
   h.run("renderPresence([{id:'guest-one',name:'One',source:'guest',spotifyUrl:'https://open.spotify.com/playlist/1111111111111111111111',presentAt:Date.parse('2026-11-16T19:00:00Z'),previews:[{url:'https://open.spotify.com/playlist/1111111111111111111111',provider:'Spotify',type:'playlist',title:'Minha playlist',description:'40 músicas',image:'https://i.scdn.co/image/cover'}]}])");
   const entry=h.node('presence-wall').children[0],date=entry.children[0].children[1].children.find(n=>n.className==='presence-date');
-  assert.equal(date.dateTime,'2026-11-16T19:00:00.000Z');assert.match(date.textContent,/16\/11\/2026/);assert.match(date.textContent,/04:00|4:00/);
+  assert.equal(date.dateTime,'2026-11-16T19:00:00.000Z');assert.match(date.textContent,/16\/11\/2026/);assert.match(date.textContent,/16:00/);
   const preview=entry.children.find(n=>n.className==='presence-preview');assert.equal(preview.href,'https://open.spotify.com/playlist/1111111111111111111111');assert.match(preview.rel,/ugc/);
 });
 

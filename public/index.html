@@ -8,9 +8,15 @@
   <meta name="description" content="O som do @oggdann, ao vivo no play. Playlists públicas, últimos sons e a frequência do OGG.">
   <meta property="og:title" content="OGG • Meu som. Sem filtro.">
   <meta property="og:description" content="Do grave à brisa. Cola no som do @oggdann.">
-  <meta property="og:image" content="https://oggspotify.vercel.app/assets/ogg-orbital.png">
+  <meta property="og:image" content="https://oggspotify.vercel.app/assets/compartilhar.jpg">
   <meta property="og:url" content="https://oggspotify.vercel.app/">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Marca OGG">
   <meta property="og:type" content="website">
+  <meta property="og:locale" content="pt_BR">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="canonical" href="https://oggspotify.vercel.app/">
   <title>OGG • Meu som. Sem filtro.</title>
   <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -20,9 +26,9 @@
   <link rel="preconnect" href="https://i.scdn.co" crossorigin>
   <link rel="preconnect" href="https://www.youtube.com">
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/styles.css?v=ogg-20261116-17">
-  <script src="/app.js?v=ogg-20261116-17" defer></script>
-  <script src="/community.js?v=ogg-20261116-17" defer></script>
+  <link rel="stylesheet" href="/styles.css?v=ogg-20261217-1">
+  <script src="/app.js?v=ogg-20261217-1" defer></script>
+  <script src="/community.js?v=ogg-20261217-1" defer></script>
 </head>
 <body>
   <svg class="icon-defs" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs>
@@ -41,7 +47,7 @@
   <a class="skip" href="#agora">Pular para a música</a>
   <div class="ambient" id="ambient" aria-hidden="true"></div><div class="music-field" aria-hidden="true"><i></i><i></i><i></i><span></span><div id="music-particles" class="music-particles"></div></div>
   <header class="topbar wrap">
-    <a class="brand" href="#agora" aria-label="OGG — início"><img src="/assets/ogg-orbital.png" alt="OGG" width="1774" height="887"><span>MINHA FREQUÊNCIA<span class="brand-sub">CRIADO POR @oggdann</span></span></a>
+    <a class="brand" href="#agora" aria-label="OGG — início"><img src="/assets/ogg-orbital.webp" alt="OGG" width="640" height="320"><span>MINHA FREQUÊNCIA<span class="brand-sub">CRIADO POR @oggdann</span></span></a>
     <nav aria-label="Navegação principal"><a href="#agora" class="nav-link active">Agora</a><a href="#playlists" class="nav-link">Playlists</a><a href="#numeros" class="nav-link">Minha escuta</a><a href="#presenca" class="nav-link">Mural</a></nav>
     <button class="round-btn immersive-toggle" id="immersive" aria-label="Ativar modo imersivo" aria-pressed="false" title="Modo imersivo"><svg><use href="#i-moon"/></svg></button>
   </header>
@@ -55,7 +61,7 @@
           <div class="live-label"><span class="live-dot" id="live-dot"></span><span id="owner-status" aria-live="polite">CONECTANDO AO SPOTIFY</span><span class="live-line"></span></div>
           <h2 id="track-title" class="track-title">Preparando o som…</h2>
           <p class="track-artist" id="track-artist">Buscando os dados do meu Spotify.</p>
-          <div class="owner-playlist" id="owner-playlist" hidden><a id="owner-playlist-cover-link" class="playlist-cover-link" href="https://open.spotify.com/" target="_blank" rel="noopener noreferrer" aria-label="Abrir playlist atual no Spotify"><img id="owner-playlist-cover" src="/assets/ogg-orbital.png" alt="Capa da playlist atual" width="44" height="44"></a><span>OUVINDO DA PLAYLIST <strong id="owner-playlist-name"></strong></span><a id="owner-playlist-link" href="https://open.spotify.com/" target="_blank" rel="noopener noreferrer">Abrir e salvar <svg class="small-icon" aria-hidden="true"><use href="#i-arrow"/></svg></a></div>
+          <div class="owner-playlist" id="owner-playlist" hidden><a id="owner-playlist-cover-link" class="playlist-cover-link" href="https://open.spotify.com/" target="_blank" rel="noopener noreferrer" aria-label="Abrir playlist atual no Spotify"><img id="owner-playlist-cover" src="/assets/ogg-orbital.webp" alt="Capa da playlist atual" width="44" height="44"></a><span>OUVINDO DA PLAYLIST <strong id="owner-playlist-name"></strong></span><a id="owner-playlist-link" href="https://open.spotify.com/" target="_blank" rel="noopener noreferrer">Abrir e salvar <svg class="small-icon" aria-hidden="true"><use href="#i-arrow"/></svg></a></div>
           <div class="owner-progress"><div class="progress-track" id="owner-progress" role="progressbar" aria-label="Posição da música no Spotify do OGG" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span id="progress-fill"></span></div><div class="progress-times"><span id="progress-time">0:00</span><span id="duration-time">0:00</span></div></div>
           <div class="hero-actions"><button class="primary-btn" id="listen" disabled><svg><use id="listen-icon" href="#i-play"/></svg><span id="listen-label">Ouvir junto</span></button><button class="secondary-btn" id="share"><svg><use href="#i-copy"/></svg><span>Compartilhar</span></button></div>
           <div class="audio-note" id="audio-note" role="status">A mesma faixa que eu ouço, no teu player.</div>
@@ -65,21 +71,21 @@
         <div class="orbit orbit-one" aria-hidden="true"></div><div class="orbit orbit-two" aria-hidden="true"></div>
         <div class="orbit-word orbit-word-top" aria-hidden="true">OGG / ON REPEAT /</div>
         <div class="cover-card" id="cover-card" role="button" tabindex="0" aria-label="Alternar modo imersivo" title="Toque para entrar no modo imersivo">
-          <div class="cover-image" id="cover-image"><img class="cover-logo" src="/assets/ogg-orbital.png" alt="" aria-hidden="true"><img id="album-art" alt="Capa do álbum" hidden></div>
+          <div class="cover-image" id="cover-image"><img class="cover-logo" src="/assets/ogg-orbital.webp" alt="" aria-hidden="true"><img id="album-art" alt="Capa do álbum" hidden></div>
           <div class="cover-bottom"><span class="mono" id="cover-caption">FREQUÊNCIA PESSOAL</span><div class="mini-eq" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div></div>
         </div>
-        <div class="art-signature"><a class="ogg-stamp" href="https://www.instagram.com/oggdann/" target="_blank" rel="noopener noreferrer" aria-label="OGG no Instagram"><img src="/assets/ogg-orbital.png" alt="Marca OGG" width="1774" height="887"></a><a class="signature-instagram" href="https://www.instagram.com/oggdann/" target="_blank" rel="noopener noreferrer"><span>AUTORIA DO SITE</span><strong>@oggdann <svg aria-hidden="true"><use href="#i-arrow"/></svg></strong></a></div>
+        <div class="art-signature"><a class="ogg-stamp" href="https://www.instagram.com/oggdann/" target="_blank" rel="noopener noreferrer" aria-label="OGG no Instagram"><img src="/assets/ogg-orbital.webp" alt="Marca OGG" width="640" height="320"></a><a class="signature-instagram" href="https://www.instagram.com/oggdann/" target="_blank" rel="noopener noreferrer"><span>AUTORIA DO SITE</span><strong>@oggdann <svg aria-hidden="true"><use href="#i-arrow"/></svg></strong></a></div>
         <div class="art-caption"><span>VIVÊNCIA NO PLAY.<br>SEM PERSONAGEM.</span><span class="edition">VOL. 001<br>BAHIA, BR</span></div>
       </div>
     </section>
     <div class="frequency-strip" aria-hidden="true"><span>SELEÇÃO DE QUEM VIVE</span><div id="spectrum" class="spectrum"></div><span>CRIADO POR @oggdann ✦</span></div>
     <section class="profile-band content-section" id="perfil" aria-label="Meu perfil no Spotify">
-      <div class="profile-avatar"><img id="profile-image" src="/assets/ogg-orbital.png" alt="Perfil de Daniel Victor" width="80" height="80"></div>
+      <div class="profile-avatar"><img id="profile-image" src="/assets/ogg-orbital.webp" alt="Perfil de Daniel Victor" width="80" height="80"></div>
       <div class="profile-copy"><span class="eyebrow">MEU PERFIL NO SPOTIFY</span><h2 id="profile-name">Daniel Victor <span class="handle">/ ogg</span></h2><p>Sem pose. Só eu e os sons do meu corre.</p></div>
       <a class="outline-btn profile-link" id="profile-link" href="https://open.spotify.com/" target="_blank" rel="noopener noreferrer"><svg><use href="#i-spotify"/></svg>Meu perfil no Spotify<svg class="small-icon"><use href="#i-arrow"/></svg></a>
     </section>
     <section class="listening-stats content-section" id="numeros" aria-labelledby="stats-heading">
-      <div class="section-heading"><div><span class="eyebrow">MEU PLAY EM NÚMEROS</span><h2 id="stats-heading">Minha escuta <em>em números.</em></h2></div><div class="stats-periods" role="group" aria-label="Período das estatísticas"><button id="stats-week" aria-pressed="false">7 dias</button><button id="stats-month" aria-pressed="true">4 semanas</button></div></div>
+      <div class="section-heading"><div><span class="eyebrow">MEU PLAY EM NÚMEROS</span><h2 id="stats-heading">Minha escuta <em>em números.</em></h2></div><div class="stats-periods" role="group" aria-label="Período das estatísticas"><button id="stats-week" aria-pressed="false">Recentes</button><button id="stats-month" aria-pressed="true">4 semanas</button></div></div>
       <p class="stats-context" id="stats-context">Buscando os registros do meu Spotify…</p>
       <div class="stats-metrics" id="stats-metrics" hidden><article><span>FAIXAS DIFERENTES NO RECORTE</span><strong id="stats-track-count">—</strong><small>Entre as reproduções recentes disponíveis</small></article><article><span>PLAYS NO RECORTE RECENTE</span><strong id="stats-plays">—</strong><small id="stats-plays-status">Até 50 registros disponíveis</small></article></div>
       <p class="stats-disclosure" id="stats-disclosure">Dados atualizados pela conexão oficial com o Spotify.</p>
@@ -101,10 +107,10 @@
     <section class="presence-section content-section" id="presenca" aria-labelledby="presence-heading">
       <div class="presence-intro"><span class="eyebrow">QUEM COLOU NO MEU SOM</span><h2 id="presence-heading">Passou por aqui?<br><em>Deixa tua presença.</em></h2><p>Colou no som? Deixa teu nome e um salve. Comentário e link do teu perfil são opcionais — sem login.</p></div>
       <div class="presence-panel">
-        <div class="mural-toolbar owner-access-bar"><strong id="owner-access-label">Acesso do criador</strong><a id="owner-login" class="presence-text-btn" href="/api/presenca?acao=entrar">Entrar com Spotify ↗</a><a id="owner-private-login" class="presence-text-btn" href="/criador">Acesso privado ↗</a><button id="owner-logout" class="presence-text-btn" type="button" hidden>Sair</button></div>
+        <div class="mural-toolbar" id="owner-access-bar" hidden><strong>OGG | Criador · conectado</strong><button id="owner-logout" class="presence-text-btn" type="button">Sair</button></div><p id="owner-renewal" class="owner-renewal" role="status" hidden></p>
         <div class="mural-toolbar"><label for="mural-sort">Ordenar mural</label><select id="mural-sort"><option value="recentes">Mais recentes</option><option value="antigos">Mais antigos</option><option value="curtidos">Mais curtidos</option><option value="respostas">Mais respondidos</option><option value="criador">Criador</option><option id="mural-moderation-option" value="ocultos" hidden>Moderação · ocultos</option></select></div><p id="mural-feedback" class="presence-feedback" role="status"></p>
         <div class="presence-wall" id="presence-wall" aria-live="polite"><p class="presence-empty">O mural tá aberto. O próximo nome pode ser o teu.</p></div>
-        <button class="presence-text-btn" id="more-presences" type="button" hidden>Ver mais presenças ↓</button>
+        <button class="presence-text-btn" id="more-presences" type="button" hidden>Ver mais recados ↓</button>
         <div id="owner-composer" class="owner-composer" hidden><strong>OGG | Criador</strong><label for="owner-comment">Publicar no mural</label><textarea id="owner-comment" maxlength="1000" rows="3" placeholder="Um salve do dono da frequência…"></textarea><button id="owner-publish" class="primary-btn" type="button">Publicar como criador ↗</button></div>
         <form id="guest-form" class="guest-form">
           <label for="guest-name">Teu nome<input id="guest-name" name="name" autocomplete="nickname" maxlength="60" minlength="2" required placeholder="Como tu quer aparecer"></label>
@@ -125,7 +131,7 @@
         </details><p class="presence-privacy">Uma presença por visitante neste navegador. Tu pode deixar Instagram e Spotify juntos. Links informados sem login não são verificados. Dados públicos dos links podem aparecer na prévia. As presenças ficam até serem removidas; tu pode remover tua presença neste mesmo navegador.</p>
       </div>
     </section>
-    <footer class="footer content-section"><a href="#agora" aria-label="Voltar ao início"><img src="/assets/ogg-orbital.png" alt="OGG" width="1774" height="887"></a><p>Criado por Daniel Victor.<br><span>@oggdann / Feito do meu jeito.</span></p><a href="https://www.instagram.com/oggdann/" target="_blank" rel="noopener noreferrer">Meu Instagram <svg><use href="#i-arrow"/></svg></a></footer>
+    <footer class="footer content-section"><a href="#agora" aria-label="Voltar ao início"><img src="/assets/ogg-orbital.webp" alt="OGG" width="640" height="320"></a><p>Criado por Daniel Victor.<br><span>@oggdann / Feito do meu jeito.</span></p><a href="https://www.instagram.com/oggdann/" target="_blank" rel="noopener noreferrer">Meu Instagram <svg><use href="#i-arrow"/></svg></a></footer>
   </main>
   <aside class="player-dock collapsed" id="player-dock" aria-label="Player de música" hidden>
     <div class="dock-top"><div class="dock-heading"><svg><use href="#i-sound"/></svg><span id="player-context">OUVINDO COM OGG</span><span class="dock-track" id="dock-track"></span><span class="dock-state" id="player-state">Preparando player…</span></div><label class="follow-switch"><input type="checkbox" id="follow" checked><span class="switch-track"></span><span>Acompanhar trocas</span></label><button class="round-btn dock-play" id="dock-play" aria-label="Tentar ouvir música"><svg><use id="dock-play-icon" href="#i-play"/></svg></button><button class="round-btn collapse-btn" id="collapse-player" aria-label="Abrir controles de música" aria-expanded="false">⌄</button></div>
@@ -145,7 +151,7 @@
     <p class="dock-creator">CRIADO POR <a href="https://www.instagram.com/oggdann/" target="_blank" rel="noopener noreferrer">@oggdann</a><span>·</span><a href="https://open.spotify.com/user/dq78sjzflg084c1ibpjuo8gjc" target="_blank" rel="noopener noreferrer">MEU SPOTIFY <svg aria-hidden="true"><use href="#i-arrow"/></svg></a></p>
   </aside>
   <section class="inline-video-slot" id="inline-video-slot" hidden aria-label="Vídeo da música selecionada">
-    <div class="mini-video-toolbar" id="mini-video-toolbar" hidden><span>OGG / OUVINDO JUNTO</span><button id="mini-video-options" aria-label="Escolher player de música" title="Escolher player">···</button><button id="mini-video-close" aria-label="Fechar miniplayer e pausar música" title="Fechar e pausar"><svg aria-hidden="true"><use href="#i-close"/></svg></button></div>
+    <div class="mini-video-toolbar" id="mini-video-toolbar" hidden><span><small>OUVINDO JUNTO</small><strong id="mini-video-title"></strong></span><button id="mini-video-options" aria-label="Escolher player de música" title="Escolher player">···</button><button id="mini-video-close" aria-label="Fechar miniplayer e pausar música" title="Fechar e pausar"><svg aria-hidden="true"><use href="#i-close"/></svg></button></div>
     <div id="youtube-player"><div id="youtube-embed"></div></div>
   </section>
   <div class="toast" id="toast" role="status" hidden></div>

@@ -1,7 +1,8 @@
 /* OGG community: public cards, verified creator controls, server-side permissions. */
 (() => {
   const feed=$('presence-wall'),more=$('more-presences'),sort=$('mural-sort');
-  let rows=[],cursor=null,loading=false,generation=0,queued=false;
+  const PAGE=6,moderationOption=$('mural-moderation-option');
+  let visible=PAGE,rows=[],cursor=null,loading=false,generation=0,queued=false;
   const openThreads=new Map(),editors=new Map(),linkEditors=new Map();
   const requestId=()=>crypto.randomUUID();
   const owner=()=>Boolean(presenceSession?.owner);
@@ -27,9 +28,16 @@
     $('presence-login').hidden=signed||!presenceSession?.enabled;
     $('presence-session').hidden=!signed;
     if(signed){$('presence-greeting').textContent=(owner()?'OGG | Criador · ':'Conta conectada: ')+presenceSession.profile.name;const image=safeUrl(presenceSession.profile.image,true);$('presence-user-image').hidden=!image;if(image)$('presence-user-image').src=image;}
-    $('owner-login').hidden=owner();$('owner-private-login').hidden=owner();$('owner-logout').hidden=!owner();$('owner-access-label').textContent=owner()?'OGG | Criador · conectado':'Acesso do criador';
+    $('owner-access-bar').hidden=!owner();renewalNotice();
     $('owner-composer').hidden=!owner();$('guest-form').hidden=owner();
-    $('mural-moderation-option').hidden=!owner();updateGuestControls();
+    // Safari ignores hidden on <option>, so visitors must not have it in the list.
+    moderationOption.hidden=!owner();if(owner())sort.append?.(moderationOption);else moderationOption.remove?.();updateGuestControls();
+  }
+  function renewalNotice(){
+    const box=$('owner-renewal'),data=owner()?presenceSession.spotifyRenewal:null;box.hidden=!data;if(!data)return;
+    const date=data.expiresAt?new Date(data.expiresAt).toLocaleDateString('pt-BR',{timeZone:'UTC'}):'';
+    box.classList.toggle('is-urgent',data.status!=='ok');
+    box.textContent=data.status==='unknown'?'Spotify: falta informar a data da última autorização (SPOTIFY_AUTHORIZED_AT na Vercel). Ela vale 6 meses.':data.status==='expired'?'Spotify: a autorização venceu em '+date+'. Reconecte para a música voltar.':data.status==='soon'?'Spotify: a autorização vence em '+date+' ('+data.daysLeft+(data.daysLeft===1?' dia':' dias')+'). Reconecte antes disso.':'Spotify: autorização válida até '+date+'.';
   }
   async function refresh(append=false){
     if(loading){if(!append)queued=true;return;}loading=true;more.disabled=true;const id=++generation;
@@ -132,12 +140,12 @@
     return node;
   }
   function render(){
-    feed.replaceChildren();rows.forEach(row=>feed.append(card(row)));
+    feed.replaceChildren();rows.slice(0,visible).forEach(row=>feed.append(card(row)));
     if(!rows.length)feed.append(el('p','presence-empty',(sort.value==='ocultos'?'Nenhum conteúdo oculto.':'O mural tá aberto. O próximo nome pode ser o teu.')));
-    more.hidden=!cursor;updateGuestControls();
+    more.hidden=!cursor&&rows.length<=visible;updateGuestControls();
   }
-  sort.addEventListener('change',()=>{cursor=null;refresh();});
-  more.addEventListener('click',()=>{if(cursor)refresh(true);});
+  sort.addEventListener('change',()=>{cursor=null;visible=PAGE;refresh();});
+  more.addEventListener('click',()=>{visible+=PAGE;if(rows.length<visible&&cursor)refresh(true);else render();});
   let ownerRequest=requestId();
   $('owner-logout').addEventListener('click',()=>presenceAction('sair'));
   $('owner-publish').addEventListener('click',async()=>{

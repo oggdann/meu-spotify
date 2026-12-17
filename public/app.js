@@ -168,7 +168,7 @@ function updateButton() {
   $('listen-icon').setAttribute('href', playingLive ? '#i-pause' : '#i-play');
   $('listen-label').textContent = playingLive ? 'Pausar som' : (state.follow ? (state.unavailable ? 'Escolher player' : state.transitioning ? 'Preparando som…' : state.ready && state.wantsAudio ? 'Ativar som' : 'Ouvir junto') : 'Voltar ao som do OGG');
   document.body.classList.toggle('is-audible', state.audible);
-  $('dock-track').textContent = state.selected?.title || 'Preparando o som…';
+  $('dock-track').textContent = $('mini-video-title').textContent = state.selected?.title || 'Preparando o som…';
   $('dock-play').disabled = !state.selected;
   $('dock-play').setAttribute('aria-label', state.audible ? 'Pausar música' : 'Tentar ouvir música');
   $('dock-play-icon').setAttribute('href', state.audible ? '#i-pause' : '#i-play');
@@ -188,7 +188,7 @@ function renderNow(data) {
   if (playlistUrl) {
     $('owner-playlist-link').href = playlistUrl;
     $('owner-playlist-cover-link').href = playlistUrl;
-    $('owner-playlist-cover').src = safeUrl(data.playlist.image, true) || '/assets/ogg-orbital.png';
+    $('owner-playlist-cover').src = safeUrl(data.playlist.image, true) || '/assets/ogg-orbital.webp';
     $('owner-playlist-cover').alt = 'Capa de ' + data.playlist.name;
   }
   else $('owner-playlist-link').removeAttribute('href');
@@ -535,9 +535,9 @@ $('mini-video-close').addEventListener('click', () => {
 });
 
 function cover(src, name, className = '') {
-  const img = el('img', className); img.src = safeUrl(src, true) || '/assets/ogg-orbital.png'; img.alt = name; img.loading = 'lazy'; img.decoding = 'async';
+  const img = el('img', className); img.src = safeUrl(src, true) || '/assets/ogg-orbital.webp'; img.alt = name; img.loading = 'lazy'; img.decoding = 'async';
   if (!safeUrl(src, true)) img.classList.add('fallback', 'placeholder-logo');
-  img.addEventListener('error', () => { img.src = '/assets/ogg-orbital.png'; img.classList.add('fallback', 'placeholder-logo'); }, { once: true });
+  img.addEventListener('error', () => { img.src = '/assets/ogg-orbital.webp'; img.classList.add('fallback', 'placeholder-logo'); }, { once: true });
   return img;
 }
 function renderPlaylists() {
@@ -630,8 +630,8 @@ function renderStats(data) {
   $('stats-plays').textContent = ['ready', 'stale'].includes(data.recentAvailability) ? format(period?.plays) : '—';
   $('stats-track-count').textContent = ['ready', 'stale'].includes(data.recentAvailability) && Number.isInteger(period?.trackCount) ? format(period.trackCount) : '—';
   $('stats-plays-status').textContent = 'Até ' + (data.sampleSize || 50) + ' registros disponíveis';
-  $('stats-context').textContent = official ? 'Ranking oficial do Spotify · últimas 4 semanas.' : 'Últimos ' + statsPeriod + ' dias · ranking do recorte recente.';
-  $('stats-disclosure').textContent = official ? 'Artistas e músicas mais ouvidos segundo o Spotify, atualizados automaticamente.' : 'Contagens dentro das últimas ' + (data.sampleSize || 50) + ' reproduções disponíveis. Esse recorte pode não cobrir o período inteiro.';
+  $('stats-context').textContent = official ? 'Ranking oficial do Spotify · últimas 4 semanas.' : 'Ranking do recorte recente: minhas últimas ' + (data.sampleSize || 50) + ' reproduções.';
+  $('stats-disclosure').textContent = official ? 'Artistas e músicas mais ouvidos segundo o Spotify, atualizados automaticamente.' : 'Contagens dentro das últimas ' + (data.sampleSize || 50) + ' reproduções, o máximo que o Spotify libera.';
   for (const type of ['artists', 'tracks']) {
     const list = $('stats-' + type); list.replaceChildren();
     const entries = official ? data.top[type] : period?.[type] || [];
@@ -642,7 +642,7 @@ function renderStats(data) {
       link.className = 'stats-rank-link';
       const artwork = item.albumImageUrl || item.image;
       if (artwork) {
-        const image = el('img'); image.src = safeUrl(artwork, true) || '/assets/ogg-orbital.png';
+        const image = el('img'); image.src = safeUrl(artwork, true) || '/assets/ogg-orbital.webp';
         image.alt = ''; image.width = image.height = 36; image.loading = 'lazy';
         link.prepend(image);
       }
@@ -654,7 +654,7 @@ function renderStats(data) {
   }
   if ((official ? data.top?.availability : data.recentAvailability) === 'stale') $('stats-context').textContent += ' Exibindo a última atualização disponível.';
   else if (!(official || ['ready', 'stale'].includes(data.recentAvailability))) $('stats-context').textContent = 'Estatísticas temporariamente indisponíveis.';
-  $('stats-footnote').textContent = (official ? '' : 'Base do ranking: últimas 50 reproduções. Não cobre necessariamente o período inteiro. ') + 'O total de minutos ouvidos mostrado no aplicativo não é disponibilizado pela conexão oficial do Spotify.';
+  $('stats-footnote').textContent = (official ? '' : '') + 'O total de minutos ouvidos mostrado no aplicativo não é disponibilizado pela conexão oficial do Spotify.';
 }
 $('stats-week').addEventListener('click', () => { statsPeriod = 7; if (listeningStats) renderStats(listeningStats); });
 $('stats-month').addEventListener('click', () => { statsPeriod = 30; if (listeningStats) renderStats(listeningStats); });
@@ -677,11 +677,12 @@ function presenceCard(person) {
     const image=el('img');image.alt='';image.width=image.height=40;image.loading='lazy';image.referrerPolicy='no-referrer';
     let avatarIndex=0;const nextAvatar=()=>{image.src=candidates[avatarIndex++]||'/assets/visitor-avatar.svg';if(avatarIndex>candidates.length)image.onerror=null;};
     image.onerror=nextAvatar;nextAvatar();avatar.replaceChildren(image);
-    const copy = el('span', 'presence-person-copy'); copy.append(el('strong', '', person.name), el('small', '', relativeTime(person.presentAt)));
+    const copy = el('span', 'presence-person-copy'); copy.append(el('strong', '', person.name));
     const postedAt = new Date(person.presentAt);
     if (Number.isFinite(postedAt.getTime())) {
-      const stamp = el('time', 'presence-date', postedAt.toLocaleString('pt-BR', {day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit',hour12:true,timeZone:'America/Bahia'}));
-      stamp.dateTime = postedAt.toISOString(); stamp.title = 'Horário da Bahia'; copy.append(stamp);
+      const fullDate = postedAt.toLocaleString('pt-BR', {day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit',hour12:false,timeZone:'America/Bahia'});
+      const stamp = el('time', 'presence-date', Date.now() - postedAt.getTime() < 86400000 ? relativeTime(person.presentAt) : fullDate);
+      stamp.dateTime = postedAt.toISOString(); stamp.title = fullDate + ' · horário da Bahia'; copy.append(stamp);
     }
     link.append(avatar, copy); if (person.source === 'guest' ? guestUrl : person.url) link.append(icon('arrow'));
     const entry = el('article', 'presence-entry'); entry.append(link);
