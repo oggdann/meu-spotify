@@ -27,7 +27,7 @@
     const signed=Boolean(presenceSession?.profile);
     $('presence-login').hidden=signed||!presenceSession?.enabled;
     $('presence-session').hidden=!signed;
-    if(signed){$('presence-greeting').textContent=(owner()?'OGG | Criador · ':'Conta conectada: ')+presenceSession.profile.name;const image=safeUrl(presenceSession.profile.image,true);$('presence-user-image').hidden=!image;if(image)$('presence-user-image').src=image;}
+    if(signed){$('presence-greeting').textContent=(owner()?'OGG · ':'Conta conectada: ')+presenceSession.profile.name;const image=safeUrl(presenceSession.profile.image,true);$('presence-user-image').hidden=!image;if(image)$('presence-user-image').src=image;}
     $('owner-access-bar').hidden=!owner();renewalNotice();
     $('owner-composer').hidden=!owner();$('guest-form').hidden=owner();
     // Safari ignores hidden on <option>, so visitors must not have it in the list.
@@ -57,7 +57,7 @@
   }
   function likeButton(item,parentId,replyId){
     const b=button((item.liked?'♥ ':'♡ ')+(item.likeCount||0),async control=>{
-      control.disabled=true;
+      control.disabled=true;if(!item.liked)window.oggMotion?.burst(control);
       try{await act('curtir',{id:parentId,replyId,liked:!item.liked});if(replyId)await loadReplies(parentId,false);render();}
       catch(error){notice(message(error));control.disabled=false;}
     });
@@ -106,13 +106,16 @@
     const data=await json('/api/mural?acao=respostas&id='+encodeURIComponent(id)+(append&&old.next!==null?'&offset='+old.next:''));
     openThreads.set(id,{open:true,items:append?[...old.items,...data.items.filter(r=>!old.items.some(p=>p.id===r.id))]:data.items,next:data.next});return data;
   }
+  // Drafts survive the wall being drawn again (new posts, library refresh).
+  const replyDrafts=new Map();
   function replyForm(parent){
+    const draft=replyDrafts.get(parent.id);
     const form=el('form','mural-reply-form'),label=el('label','','Responder'),name=el('input'),input=el('textarea'),send=el('button','mural-action','Enviar resposta');
-    name.placeholder='Seu nome';name.maxLength=60;name.value=presenceSession?.profile?.name||presenceItems.find(p=>p.id===presenceSession?.guest?.id)?.name||$('guest-name').value||'';name.required=true;name.setAttribute('aria-label','Seu nome');
-    input.maxLength=1000;input.rows=2;input.required=true;input.placeholder='Escreva sua resposta';input.setAttribute('aria-label','Resposta');send.type='submit';label.append(input);if(!owner())form.append(name);form.append(label,send);
+    name.placeholder='Seu nome';name.maxLength=60;name.value=presenceSession?.profile?.name||presenceItems.find(p=>p.id===presenceSession?.guest?.id)?.name||$('guest-name').value||'';name.required=true;name.setAttribute('aria-label','Seu nome');if(draft?.name)name.value=draft.name;
+    input.maxLength=1000;input.rows=2;input.required=true;input.placeholder='Escreva sua resposta';input.setAttribute('aria-label','Resposta');send.type='submit';input.value=draft?.text||'';form.dataset.replyFor=parent.id;name.dataset.field='name';input.dataset.field='text';form.addEventListener('input',()=>replyDrafts.set(parent.id,{text:input.value,name:name.value}));label.append(input);if(!owner())form.append(name);form.append(label,send);
     let key=requestId();form.addEventListener('submit',async event=>{
       event.preventDefault();send.disabled=true;
-      try{await act('responder',{id:parent.id,text:input.value,name:name.value,requestId:key});key=requestId();await loadReplies(parent.id,false);render();}
+      try{await act('responder',{id:parent.id,text:input.value,name:name.value,requestId:key});key=requestId();replyDrafts.delete(parent.id);await loadReplies(parent.id,false);render();}
       catch(error){notice(message(error));send.disabled=false;}
     });return form;
   }
@@ -140,9 +143,11 @@
     return node;
   }
   function render(){
+    const active=document.activeElement,form=feed.contains?.(active)?active.closest?.('[data-reply-for]'):null,field=active?.dataset?.field,caret=active?.selectionStart;
     feed.replaceChildren();rows.slice(0,visible).forEach(row=>feed.append(card(row)));
     if(!rows.length)feed.append(el('p','presence-empty',(sort.value==='ocultos'?'Nenhum conteúdo oculto.':'O mural tá aberto. O próximo nome pode ser o teu.')));
     more.hidden=!cursor&&rows.length<=visible;updateGuestControls();
+    if(form&&field){const again=feed.querySelector(`[data-reply-for="${form.dataset.replyFor}"] [data-field="${field}"]`);if(again){again.focus({preventScroll:true});if(caret!=null)again.setSelectionRange?.(caret,caret);}}
   }
   sort.addEventListener('change',()=>{cursor=null;visible=PAGE;refresh();});
   more.addEventListener('click',()=>{visible+=PAGE;if(rows.length<visible&&cursor)refresh(true);else render();});

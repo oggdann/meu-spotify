@@ -1,4 +1,5 @@
 import { cacheInfo, cached, getToken, imageUrl, publicTrack, readOnly, sendFailure, spotifyGet, spotifyUrl } from '../lib/spotify.js';
+import { topPath } from '../lib/owner-top.js';
 
 export function summarizeRecent(items, now = Date.now()) {
   const unique = new Map();
@@ -25,30 +26,36 @@ export function summarizeRecent(items, now = Date.now()) {
       tracks: [...tracks.values()].sort((a, b) => b.count - a.count).slice(0, 5) };
   });
 }
+const ranges = { semestre: 'medium_term', ano: 'long_term' };
+async function topRanking(range, token) {
+  if (token.scopes && !token.scopes.has('user-top-read')) return { availability: 'permission_required', retryAfter: 0, artists: [], tracks: [] };
+  const jobs = await Promise.allSettled(['artists', 'tracks'].map(type => spotifyGet(topPath(type, range))));
+  const failed = jobs.find(job => job.status === 'rejected');
+  return {
+    availability: failed ? failed.reason?.code || 'temporarily_unavailable' : jobs.some(job => cacheInfo(job.value).stale) ? 'stale' : 'ready',
+    retryAfter: Math.max(...jobs.map(job => job.reason?.retryAfter || cacheInfo(job.value).retryAfter || 0)),
+    artists: failed ? [] : (jobs[0].value?.items || []).filter(item => /^[A-Za-z0-9]{22}$/.test(item.id || '')).map(item => ({ id: item.id, name: String(item.name || 'Artista'), image: imageUrl(item.images?.[0]?.url), url: spotifyUrl(item.external_urls?.spotify) })),
+    tracks: failed ? [] : (jobs[1].value?.items || []).map(publicTrack).filter(Boolean)
+  };
+}
 export default async function handler(req, res) {
   if (!readOnly(req, res)) return;
   try {
+    const period = new URL(req.url || '/', 'https://oggspotify.vercel.app').searchParams.get('periodo');
+    if (Object.hasOwn(ranges, period || '')) {
+      const top = await cached('top:' + period, 300000, async () => topRanking(ranges[period], await getToken()));
+      res.setHeader('Cache-Control', top.availability === 'ready' ? 'public, max-age=0, s-maxage=3600, stale-while-revalidate=7200' : 'no-store');
+      return res.status(200).json({ period, top });
+    }
     const data = await cached('listening-stats', 300000, async () => {
       const token = await getToken();
-      const canTop = !token.scopes || token.scopes.has('user-top-read');
-      const jobs = await Promise.allSettled([
-        spotifyGet('/me/player/recently-played?limit=50'),
-        canTop ? spotifyGet('/me/top/artists?time_range=short_term&limit=5') : Promise.reject({ code: 'permission_required' }),
-        canTop ? spotifyGet('/me/top/tracks?time_range=short_term&limit=5') : Promise.reject({ code: 'permission_required' })
-      ]);
-      const recent = jobs[0];
-      const topReady = jobs[1].status === 'fulfilled' && jobs[2].status === 'fulfilled';
-      const top = {
-        availability: topReady ? (jobs.slice(1).some(job => cacheInfo(job.value).stale) ? 'stale' : 'ready') : (jobs.slice(1).find(job => job.status === 'rejected')?.reason?.code || 'temporarily_unavailable'),
-        period: 'last_four_weeks',
-        artists: topReady ? (jobs[1].value?.items || []).filter(item => /^[A-Za-z0-9]{22}$/.test(item.id || '')).map(item => ({ id: item.id, name: String(item.name || 'Artista'), image: imageUrl(item.images?.[0]?.url), url: spotifyUrl(item.external_urls?.spotify) })) : [],
-        tracks: topReady ? (jobs[2].value?.items || []).map(publicTrack).filter(Boolean) : []
-      };
+      const [recentJob, topJob] = await Promise.allSettled([spotifyGet('/me/player/recently-played?limit=50'), topRanking('short_term', token)]);
+      const recent = recentJob, top = { period: 'last_four_weeks', ...topJob.value };
       const now = Date.now();
       return { sampleSize: recent.status === 'fulfilled' ? recent.value?.items?.length || 0 : 0,
         periods: summarizeRecent(recent.status === 'fulfilled' ? recent.value?.items : [], now),
         recentAvailability: recent.status === 'fulfilled' ? (cacheInfo(recent.value).stale ? 'stale' : 'ready') : recent.reason?.code || 'temporarily_unavailable',
-        retryAfter: Math.max(...jobs.map(job => job.reason?.retryAfter || cacheInfo(job.value).retryAfter || 0)),
+        retryAfter: Math.max(recent.reason?.retryAfter || cacheInfo(recent.value).retryAfter || 0, top.retryAfter || 0),
         exactMinutesAvailability: 'not_provided_by_spotify_api', top, checkedAt: now };
     });
     res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=300, stale-while-revalidate=600');

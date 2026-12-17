@@ -35,9 +35,9 @@ test('unsupported HTTP methods do not call Spotify', () => {
   const r = scenario(`globalThis.fetch=async()=>{throw Error('must not call')};const {default:h}=await import('./api/musica.js');const r=response();await h({method:'POST'},r);console.log(JSON.stringify(r));`);
   assert.equal(r.code, 405); assert.equal(r.headers.Allow, 'GET, HEAD');
 });
-test('library shows only the two selected playlists and survives Spotify quota exhaustion',()=>{
+test('library keeps the two selected playlists first and survives Spotify quota exhaustion',()=>{
   const r=scenario(`globalThis.fetch=async(url)=>{calls.push(url);if(url.includes('/oembed?'))return json({title:'Minha playlist',thumbnail_url:'https://i.scdn.co/image/cover'});if(url.includes('/api/token'))return json({access_token:'test',expires_in:3600,scope:'user-read-recently-played'});return json({error:{reason:'QUOTA_EXCEEDED'}},429,{'Retry-After':'7200'})};const {default:h}=await import('./api/biblioteca.js');const r=response();await h({method:'GET'},r);console.log(JSON.stringify({r,calls}));`);
-  assert.equal(r.r.code,200);assert.deepEqual(r.r.body.playlists.map(p=>p.id),['306AubstP6UatfIUhynAX8','5Q6OaPkyTIu8CaZSg4fwVr']);assert.equal(r.r.body.availability.playlists,'ready');assert.equal(r.r.body.retryAfter,0);assert.equal(r.r.body.availability.recent,'quota_exceeded');assert.ok(r.calls.every(url=>!url.includes('/me/playlists')));assert.doesNotMatch(JSON.stringify(r.r.body),/never-public|access_token/);
+  assert.equal(r.r.code,200);assert.deepEqual(r.r.body.playlists.map(p=>p.id),['306AubstP6UatfIUhynAX8','5Q6OaPkyTIu8CaZSg4fwVr']);assert.equal(r.r.body.availability.playlists,'ready');assert.equal(r.r.body.availability.owned,'quota_exceeded');assert.equal(r.r.body.retryAfter,7200);assert.match(r.r.headers['Cache-Control'],/s-maxage=60\b/);assert.equal(r.r.body.availability.recent,'quota_exceeded');assert.doesNotMatch(JSON.stringify(r.r.body),/never-public|access_token/);
 });
 test('missing history permission preserves the selected playlists without querying history',()=>{
   const r=scenario(`globalThis.fetch=async(url)=>{calls.push(url);if(url.includes('/oembed?'))return json({title:'Seleção'});if(url.includes('/api/token'))return json({access_token:'test',expires_in:3600,scope:'user-read-currently-playing'});return json({id:'owner',display_name:'OGG'});};const {default:h}=await import('./api/biblioteca.js');const r=response();await h({method:'GET'},r);console.log(JSON.stringify({r,calls}));`);
@@ -79,4 +79,19 @@ test('selected playlist metadata refreshes names and covers after ten minutes wi
 test('selected playlist links remain available when metadata cannot be fetched',()=>{
   const r=scenario(`globalThis.fetch=async()=>{throw Error('offline')};const {featuredPlaylists}=await import('./lib/featured-playlists.js');console.log(JSON.stringify(await featuredPlaylists()));`);
   assert.equal(r.items.length,2);assert.equal(r.stale,true);assert.ok(r.items.every(p=>p.url.startsWith('https://open.spotify.com/playlist/')&&p.total===null));
+});
+test('library reports the owner playlist list separately and refreshes sooner when it fails',()=>{
+  const run=failure=>scenario(`globalThis.fetch=async(url)=>{calls.push(url);if(url.includes('/oembed?'))return json({title:'Seleção'});if(url.includes('/api/token'))return json({access_token:'test',expires_in:3600,scope:'user-read-recently-played'});if(url.includes('/me/playlists'))return ${failure};if(url.endsWith('/me'))return json({id:'owner',display_name:'OGG'});return json({items:[]})};const {default:h}=await import('./api/biblioteca.js');const r=response();await h({method:'GET'},r);console.log(JSON.stringify({r,calls}));`);
+  const ok=run(`json({items:[]})`);
+  assert.equal(ok.r.body.availability.owned,'ready');assert.equal(ok.r.body.availability.playlists,'ready');assert.equal(ok.r.body.retryAfter,0);assert.match(ok.r.headers['Cache-Control'],/s-maxage=300\b/);
+  const limited=run(`json({error:'limited'},429,{'Retry-After':'40'})`);
+  assert.equal(limited.r.code,200);assert.equal(limited.r.body.playlists.length,2);assert.equal(limited.r.body.availability.playlists,'ready');
+  assert.equal(limited.r.body.availability.owned,'rate_limited');assert.equal(limited.r.body.retryAfter,40);assert.match(limited.r.headers['Cache-Control'],/s-maxage=60\b/);
+  for(const [failure,code] of [[`json({},403)`,'permission_required'],[`json({},500)`,'temporarily_unavailable'],[`Promise.reject(Error('offline'))`,'temporarily_unavailable']]){
+    const r=run(failure);assert.equal(r.r.code,200);assert.equal(r.r.body.availability.owned,code);assert.match(r.r.headers['Cache-Control'],/s-maxage=60\b/);assert.equal(r.r.body.playlists.length,2);
+  }
+});
+test('a saved owner playlist list is labelled stale while Spotify is limited',()=>{
+  const r=scenario(`let clock=1000;Date.now=()=>clock;let limited=false;globalThis.fetch=async(url)=>{if(url.includes('/oembed?'))return json({title:'Seleção'});if(url.includes('/api/token'))return json({access_token:'test',expires_in:3600,scope:'user-read-recently-played'});if(url.includes('/me/playlists'))return limited?json({error:'limited'},429,{'Retry-After':'30'}):json({items:[{id:'${'a'.repeat(22)}',name:'Nova',public:true,owner:{id:'dq78sjzflg084c1ibpjuo8gjc'},images:[]}]});if(url.endsWith('/me'))return json({id:'owner',display_name:'OGG'});return json({items:[]})};const {default:h}=await import('./api/biblioteca.js');await h({method:'GET'},response());clock+=900001;limited=true;const r=response();await h({method:'GET'},r);console.log(JSON.stringify(r));`);
+  assert.equal(r.code,200);assert.equal(r.body.availability.owned,'stale');assert.equal(r.body.playlists.length,3);assert.equal(r.body.retryAfter,30);assert.match(r.headers['Cache-Control'],/s-maxage=60\b/);
 });

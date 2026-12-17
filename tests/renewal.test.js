@@ -44,3 +44,8 @@ test('public page keeps creator access out and uses the light logo', () => {
   const sizes = [...css.matchAll(/(?:font-size:|font:(?:\d{3} )?)(\d+)px/g)].map(match => Number(match[1]));
   assert.ok(Math.min(...sizes) >= 11);
 });
+test('the mobile player keeps the YouTube minimum size and one play control per state', () => {
+  const css = readFileSync('public/styles.css', 'utf8'), html = readFileSync('public/index.html', 'utf8');
+  assert.match(css, /is-floating #youtube-player\{[^}]*width:200px;height:200px/);
+  assert.equal(html.split('id="mini-video-play"').length, 2);
+});

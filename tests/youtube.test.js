@@ -135,3 +135,37 @@ test('the reported Melo mapping works without new searches even when both provid
  const r=scenario("delete process.env.YOUTUBE_API_KEY;globalThis.fetch=async()=>{throw Error('must not request upstream')};const {default:h}=await import('./api/video.js');const res=response();await h({method:'GET',url:'/api/video?track=0iJegPYlXgSQFBINaaVssM'},res);console.log(JSON.stringify(res));");
  assert.equal(r.code,200);assert.equal(r.body.videoId,'XKbsBTy-91k');assert.equal(r.body.match,'verified');assert.equal(r.body.trackId,reportedMelo.id);
 });
+
+const spotifyHelena = { type:'track', id:track.id, name:'Helena Beat', artists:[{id:'a'.repeat(22),name:'Foster The People'}], album:{name:'Torches',images:[]}, external_urls:{}, duration_ms:276000 };
+const PLAYLIST = 'p'.repeat(22), OWNER = 'dq78sjzflg084c1ibpjuo8gjc';
+const videoScenario = (spotify, url, extra = '') => scenario(`process.env.YOUTUBE_API_KEY='private-youtube-key';process.env.SPOTIFY_CLIENT_ID='id';process.env.SPOTIFY_CLIENT_SECRET='secret';process.env.SPOTIFY_REFRESH_TOKEN='refresh';
+  const song=${JSON.stringify(spotifyHelena)},video=${JSON.stringify(candidate('FlBCUzGLce0','Helena Beat'))};
+  globalThis.fetch=async(url)=>{url=String(url);calls.push(url);
+    if(url.includes('googleapis'))return url.includes('/search?')?json({items:[{id:{videoId:'FlBCUzGLce0'}}]}):json({items:[video]});
+    if(url.includes('/api/token'))return json({access_token:'access',expires_in:3600,scope:'user-read-currently-playing user-read-recently-played user-top-read playlist-read-private'});
+    if(url.includes('/me/playlists'))return json({items:[{id:'${PLAYLIST}',name:'Pública',public:true,owner:{id:'${OWNER}'},images:[]}]});
+    ${spotify}
+    return json({items:[]})};
+  const {default:h}=await import('./api/video.js');const r=response();await h({method:'GET',url:'${url}'},r);${extra}console.log(JSON.stringify({r,calls}));`);
+test('songs from the owner rankings of any period can open their video, reusing the ranking snapshots', () => {
+  const r = videoScenario(`if(url.includes('/me/top/tracks?time_range=long_term&limit=5'))return json({items:[song]});`, '/api/video?track=' + track.id,
+    `const other=response();await h({method:'GET',url:'/api/video?track=${'z'.repeat(22)}'},other);r.other=other.code;`);
+  assert.equal(r.r.code, 200); assert.equal(r.r.body.videoId, 'FlBCUzGLce0'); assert.equal(r.r.other, 404);
+  const top = r.calls.filter(url => url.includes('/me/top/'));
+  assert.deepEqual(top.map(url => new URL(url).search).sort(), ['?time_range=long_term&limit=5', '?time_range=medium_term&limit=5', '?time_range=short_term&limit=5']);
+  assert.doesNotMatch(JSON.stringify(r.r), /private-youtube-key/);
+});
+test('songs from a public owner playlist open their video only when that playlist is named', () => {
+  const tracks = `if(url.includes('/playlists/${PLAYLIST}/items?'))return json({total:1,items:[{item:song}]});`;
+  const ok = videoScenario(tracks, `/api/video?track=${track.id}&playlist=${PLAYLIST}`);
+  assert.equal(ok.r.code, 200); assert.equal(ok.r.body.videoId, 'FlBCUzGLce0');
+  const without = videoScenario(tracks, '/api/video?track=' + track.id);
+  assert.equal(without.r.code, 404); assert.equal(without.r.body.error, 'track_not_in_collection'); assert.ok(without.calls.every(url => !url.includes('googleapis')));
+});
+test('an invalid or foreign playlist is refused without searching YouTube or reading its songs', () => {
+  const malformed = scenario(`process.env.YOUTUBE_API_KEY='key';globalThis.fetch=async()=>{throw Error('must not request')};const {default:h}=await import('./api/video.js');const r=response();await h({method:'GET',url:'/api/video?track=${track.id}&playlist=https://evil.example'},r);console.log(JSON.stringify(r));`);
+  assert.equal(malformed.code, 400); assert.equal(malformed.body.error, 'invalid_playlist');
+  const foreign = videoScenario(`if(url.includes('/items?')||url.includes('/tracks?'))return json({total:1,items:[{item:song}]});`, `/api/video?track=${track.id}&playlist=${'q'.repeat(22)}`);
+  assert.equal(foreign.r.code, 400); assert.equal(foreign.r.body.error, 'invalid_playlist');
+  assert.ok(foreign.calls.every(url => !url.includes('googleapis') && !/\/playlists\/q+\/(items|tracks)/.test(url)));
+});

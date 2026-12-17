@@ -131,12 +131,16 @@ test('the visitor pause in the Spotify iframe is not undone by an unrelated page
   h.run("unlockOnInteraction({isTrusted:true,type:'click',target:null})");
   assert.equal(h.run('state.wantsAudio'),false);assert.equal(spotify.plays,1);
 });
-test('the dock names the selected recent song independently of the owner header',async()=>{
+test('a song picked by the visitor takes the stage and the status keeps the owner song',async()=>{
   const h=playerHarness(()=>Promise.resolve(result(null)));attachSpotify(h);
-  h.node('track-title').textContent='Owner song';
+  h.run(`state.now={hasTrack:true,isPlaying:true,uri:'spotify:track:${second}',title:'Owner song',artist:'OGG',durationMs:200000,progressMs:1000,checkedAt:Date.now()};paintStage()`);
+  assert.equal(h.node('track-title').textContent,'Owner song');assert.equal(h.node('back-live').hidden,true);
   await h.run(`state.preferred='spotify';selectContent({uri:'spotify:track:${first}',title:'Visitor song',artist:'Visitor artist'})`);
-  assert.equal(h.node('selected-track').textContent,'NO PLAYER: Visitor song · Visitor artist');
-  assert.equal(h.node('track-title').textContent,'Owner song');assert.equal(h.run('state.follow'),false);
+  assert.equal(h.node('selected-track').textContent,'No player: Visitor song · Visitor artist');
+  assert.equal(h.node('track-title').textContent,'Visitor song');assert.equal(h.node('track-artist').textContent,'Visitor artist');assert.equal(h.run('state.follow'),false);
+  assert.match(h.node('owner-status').textContent,/ouvindo Owner song/);assert.equal(h.node('back-live').hidden,false);
+  await h.run('selectContent(state.now,{follow:true})');
+  assert.equal(h.node('track-title').textContent,'Owner song');assert.equal(h.node('back-live').hidden,true);
 });
 test('a matched song after an unavailable YouTube selection restores the visible video',async()=>{
   const h=playerHarness(url=>Promise.resolve(result(url.includes(first)?null:'bbbbbbbbbbb')));
@@ -188,7 +192,7 @@ test('cover colors remain readable and genuinely differ for different cover pixe
   const blue=h.run('coverPalette([20,20,230,255,15,15,200,255])');
   assert.ok(red.accent[0]>red.accent[2]);assert.ok(blue.accent[2]>blue.accent[0]);
   assert.ok([...red.accent,...blue.accent].every(value=>value>=165&&value<=245));
-  assert.ok(red.background.every(value=>value<=17));
+  assert.ok(red.background.every(value=>value<=48));
 });
 test('playlist origin is linked when present and removed when playback leaves the playlist',async()=>{
   const h=playerHarness(()=>Promise.resolve(result(null)));attachSpotify(h);
@@ -199,6 +203,39 @@ test('playlist origin is linked when present and removed when playback leaves th
   assert.equal(h.node('owner-playlist-link').href,data.playlist.url);
   h.context.playback={...data,playlist:null};h.run('renderNow(playback)');
   assert.equal(h.node('owner-playlist').hidden,true);assert.equal(h.node('owner-playlist-name').textContent,'');
+});
+test('between songs the stage shows the last one played and lets the visitor hear it',async()=>{
+  const h=playerHarness(()=>Promise.resolve(result(null)));attachSpotify(h);
+  h.run("state.preferred='spotify'");
+  h.context.library={recent:[{uri:'spotify:track:'+first,title:'Last song',artist:'Artist',album:'Album',playedAt:new Date(Date.now()-600000).toISOString()}]};
+  h.run('state.library=library;renderNow({hasTrack:false,isPlaying:false})');
+  assert.equal(h.node('track-title').textContent,'Last song');assert.match(h.node('owner-status').textContent,/ouviu, há 10 min/);
+  assert.equal(h.node('listen').disabled,false);assert.equal(h.node('listen-label').textContent,'Ouvir essa');
+  assert.equal(h.run('state.selected'),null);
+  h.context.playing={hasTrack:true,isPlaying:true,uri:'spotify:track:'+second,title:'Live song',artist:'Artist',durationMs:1000,checkedAt:Date.now()};h.run('renderNow(playing)');
+  assert.equal(h.node('track-title').textContent,'Live song');assert.notEqual(h.node('listen-label').textContent,'Ouvir essa');
+});
+test('a song that just ended enters the recent list at once, without duplicates later',()=>{
+  const h=playerHarness(()=>Promise.resolve(result(null)));attachSpotify(h);
+  const at=minutes=>new Date(Date.now()-minutes*60000).toISOString(),song=(id,title)=>({uri:'spotify:track:'+id,title,artist:'Artist'});
+  h.context.library={playlists:[],recent:[{...song('3'.repeat(22),'Older'),playedAt:at(20)}]};
+  h.run('state.library=library');
+  h.context.one={...song(first,'Ended'),hasTrack:true,isPlaying:true,durationMs:180000,progressMs:170000,checkedAt:Date.now()};
+  h.context.two={...song(second,'Next'),hasTrack:true,isPlaying:true,durationMs:180000,progressMs:1000,checkedAt:Date.now()};
+  h.run('renderNow(one);renderNow(two)');
+  assert.deepEqual([...h.run('recentSongs().map(item=>item.title)')],['Ended','Older']);
+  h.run('renderNow({hasTrack:false,isPlaying:false})');
+  assert.deepEqual([...h.run('recentSongs().map(item=>item.title)')],['Ended','Older'],'a skipped song is not counted');
+  assert.equal(h.node('track-title').textContent,'Ended');
+  h.context.library={playlists:[],recent:[{...song(first,'Ended'),playedAt:at(3)},...h.context.library.recent]};h.run('state.library=library');
+  assert.deepEqual([...h.run('recentSongs().map(item=>item.title)')],['Ended','Older']);
+});
+test('losing the connection spaces out retries instead of flooding the server',async()=>{
+  const h=playerHarness(()=>Promise.reject(new TypeError('Failed to fetch')));
+  const before=new Set(h.timers.keys());
+  await h.run('document.hidden=false;Promise.all([pollNow(),pollLibrary(),pollStats()])');
+  const waits=[...h.timers].filter(([id])=>!before.has(id)).map(([,timer])=>timer.ms);
+  assert.ok(waits.length>=3);assert.ok(waits.every(ms=>ms>=8000),'waits: '+waits);
 });
 test('initial autoplay keeps the player compact in both providers',async()=>{
   for(const provider of ['youtube','spotify']){
@@ -242,27 +279,54 @@ test('closing the floating video pauses intentionally and unrelated clicks do no
   assert.equal(h.run('state.wantsAudio'),false);assert.equal(h.run('state.audible'),false);assert.equal(h.node('inline-video-slot').classList.contains('is-floating'),false);assert.equal(player.plays,plays);
   h.node('dock-play').listeners.get('click')();assert.equal(h.node('inline-video-slot').classList.contains('is-floating'),true);assert.equal(h.run('state.audible'),true);
 });
-test('Spotify-only statistics ignore old collector payloads and never ask for local activation',()=>{
+test('rankings keep the last official result when Spotify fails for a moment',()=>{
   const h=playerHarness(()=>Promise.resolve(result(null)));
-  h.context.stats={sampleSize:50,recentAvailability:'ready',periods:[{days:7,plays:12,trackCount:8,minutes:null,artists:[],tracks:[]}],top:{availability:'permission_required'},measured:{periods:[{days:7,minutes:9999,plays:999}]}};
-  h.run('statsPeriod=7;renderStats(stats)');
-  assert.equal(h.node('stats-plays').textContent,'12');
-  assert.equal(h.node('stats-track-count').textContent,'8');
-  assert.equal(h.node('stats-metrics').hidden,false);
-  assert.match(h.node('stats-context').textContent,/recorte/);
-  assert.match(h.node('stats-footnote').textContent,/não é disponibilizado/);
-  assert.doesNotMatch(h.node('stats-footnote').textContent,/coletor|instala|ativação|começa com o monitoramento/);
+  h.context.stats={top:{availability:'ready',artists:[{name:'Artist',url:'https://open.spotify.com/artist/'+first}],tracks:[]},measured:{periods:[{minutes:9999}]}};
+  h.run('renderStats(stats)');
+  assert.match(h.node('stats-context').textContent,/oficial.*4 semanas/);assert.equal(h.node('stats-artists').children.length,1);
+  h.run("renderStats({top:{availability:'quota_exceeded',artists:[],tracks:[]}})");
+  assert.equal(h.node('stats-artists').children.length,1);assert.match(h.node('stats-context').textContent,/última atualização/);
+  assert.doesNotMatch(h.node('stats-context').textContent,/9999|coletor|minutos/);
 });
-test('official four-week Spotify rankings show without misleading sample totals or minute placeholders',()=>{
+test('ranking periods ask the server once and reuse the answer',async()=>{
+  const urls=[],h=playerHarness(async url=>{urls.push(url);return new Response(JSON.stringify({top:{availability:'ready',artists:[],tracks:[]}}));});
+  const before=urls.length;await h.run("showRanking('ano')");await h.run("showRanking('mes')");await h.run("showRanking('ano')");
+  assert.deepEqual(urls.slice(before).filter(url=>url.includes('periodo')),['/api/estatisticas?periodo=ano']);
+});
+test('going back to an already loaded period while another loads never leaves the ranking dimmed',async()=>{
+  let release;const h=playerHarness(url=>url.includes('periodo=semestre')?new Promise(r=>{release=()=>r(new Response(JSON.stringify({top:{availability:'ready',artists:[],tracks:[]}})));}):Promise.resolve(new Response(JSON.stringify({top:{availability:'ready',artists:[],tracks:[]}}))));
+  const board=h.node('rankings');board.setAttribute=(name,value)=>{board[name]=value;};
+  await h.run("rankings.mes={availability:'ready',artists:[],tracks:[]}");const slow=h.run("showRanking('semestre')");
+  assert.equal(board['aria-busy'],'true');
+  await h.run("showRanking('mes')");release();await slow;
+  assert.equal(h.node('rankings')['aria-busy'],undefined);
+});
+test('a playlist song asks for its video with the playlist it came from',async()=>{
+  const urls=[],h=playerHarness(async url=>{urls.push(url);return new Response(JSON.stringify({videoId:null,reason:'no_match'}));});
+  await h.run(`findVideo({uri:'spotify:track:${first}',playlistId:'${second}'})`);await h.run(`findVideo({uri:'spotify:track:${first}'})`);
+  assert.ok(urls.includes('/api/video?track='+first+'&playlist='+second));assert.ok(urls.includes('/api/video?track='+first));
+  assert.match(h.run("youtubeUnavailableMessage('track_not_in_collection')"),/Spotify/);
+});
+test('stage colours keep white text readable for any cover',()=>{
   const h=playerHarness(()=>Promise.resolve(result(null)));
-  h.context.stats={recentAvailability:'ready',sampleSize:50,periods:[{days:30,plays:50,trackCount:42}],top:{availability:'ready',artists:[],tracks:[]}};
-  h.run('statsPeriod=30;renderStats(stats)');
-  assert.equal(h.node('stats-metrics').hidden,true);
-  assert.match(h.node('stats-context').textContent,/oficial.*4 semanas/);
-  assert.match(h.node('stats-disclosure').textContent,/atualizados automaticamente/);
+  const light=rgb=>rgb.map(v=>{v/=255;return v<=.04045?v/12.92:((v+.055)/1.055)**2.4;}).reduce((sum,v,i)=>sum+v*[.2126,.7152,.0722][i],0);
+  for(const rgb of [[230,20,20],[20,20,230],[250,220,30],[30,200,90],[200,40,200],[128,128,128],[250,250,200],[45,45,45]]){
+    const palette=h.run('coverPalette(['+[...rgb,255]+'])');
+    assert.ok(1.05/(light(palette.tone)+.05)>=4.5,'tone '+rgb);assert.ok(1.05/(light(palette.background)+.05)>=12,'bg '+rgb);
+    assert.ok((light(palette.accent)+.05)/.0556>=4.5,'accent '+rgb);
+  }
+  // The brightest fold of the ink, as the shader in motion.js draws it, next to the cover.
+  const css=readFileSync(new URL('../public/styles.css',import.meta.url),'utf8'),motion=readFileSync(new URL('../public/motion.js',import.meta.url),'utf8');
+  const [,base,fold,shine]=motion.match(/return c\*\((\.\d+)\+(\.\d+)\*r\)\+c1\*pow\(r,7\.\)\*(\.\d+);/).map(Number),[,glare,fall]=motion.match(/H\.z\*(\d\.\d+)\*exp\(-dot\(o-H\.xy,o-H\.xy\)\*(\d+)\.\)/).map(Number);
+  const soft=Number(css.match(/--soft:color-mix\(in srgb,#fff (\d+)%/)[1])/100,mix=(a,b,t)=>a.map((v,i)=>v*t+b[i]*(1-t)),near=1+glare*Math.exp(-fall*.4**2);
+  for(let hue=0;hue<360;hue+=12)for(const twist of [0,60,180]){
+    const color=h2=>[0,8,4].map(n=>{const k=(n+h2/30)%12;return Math.round(255*(.5-.5*Math.max(-1,Math.min(k-3,9-k,1))));});
+    const main=[...color(hue),255],palette=h.run('coverPalette(['+[...main,...main,...main,...color((hue+twist)%360),255]+'])');
+    const brightest=Math.max(...palette.ink.slice(0,3).map(c=>light(c)*(base+fold)+light(palette.ink[1])*shine))*near;
+    assert.ok(1.05/(brightest+.05)>=4.5,'ink '+hue+'+'+twist+' '+1.05/(brightest+.05));
+    assert.ok((light(mix([255,255,255],palette.tone,soft))+.05)/(light(palette.tone)+.05)>=4.5,'soft '+hue+'+'+twist);
+  }
 });
-const guestProfile={id:'guest',name:'Visitante',url:'https://open.spotify.com/user/guest',image:null};
-const publicJson=value=>new Response(JSON.stringify(value));
 test('an authenticated presence session wins over a stale denial and clears callback feedback from the URL',async()=>{
   const calls=[],h=playerHarness((url,options)=>{calls.push(options);return Promise.resolve(publicJson(url.includes('acao=eu')?{profile:guestProfile,csrf:'token',enabled:true}:{items:[],availability:'ready'}))});
   h.context.location.search='?v=9&presenca=conta-nao-liberada';h.context.location.href='https://oggspotify.vercel.app/?v=9&presenca=conta-nao-liberada#presenca';
@@ -319,10 +383,11 @@ test('a visitor with an active presence cannot submit repeatedly and can still r
   await h.run('guestAction()');assert.equal(calls,0);
   await h.run('guestAction(true)');assert.equal(calls,1);assert.equal(h.node('guest-submit').disabled,false);assert.equal(h.node('guest-remove').hidden,true);
 });
-test('unavailable statistics use visitor-facing copy and hide empty metric cards',()=>{
+const guestProfile={id:'guest',name:'Visitante',url:'https://open.spotify.com/user/guest',image:null};
+const publicJson=value=>new Response(JSON.stringify(value));
+test('unavailable statistics use visitor-facing copy and never blame the visitor',()=>{
   const h=playerHarness(()=>Promise.resolve(publicJson({})));
   h.run("renderStats({recentAvailability:'quota_exceeded',periods:[],top:{availability:'quota_exceeded',artists:[],tracks:[]}})");
-  assert.equal(h.node('stats-metrics').hidden,true);assert.equal(h.node('stats-footnote').hidden,true);
   assert.doesNotMatch(h.node('stats-context').textContent,/tu |você|Tentarei|zero/);
   assert.equal(h.node('stats-artists').children[0].textContent,'Dados temporariamente indisponíveis.');
 });
