@@ -64,6 +64,13 @@ test('a truncated owner list confirms the playlist directly and refuses on doubt
     assert.equal(r.code, 400, check); assert.equal(r.body.error, 'invalid_resource'); assert.deepEqual(trackReads(r.calls), []);
   }
 });
+test('an invented playlist ID never makes the owner token ask Spotify about it', () => {
+  const RANDOM = 'z'.repeat(22);
+  const truncated = `if(u.includes('/me/playlists'))return json({...list,next:'https://api.spotify.com/v1/me/playlists?offset=50'});`;
+  const r = playlistRun(truncated + `if(u.includes('/playlists/${RANDOM}?'))return json({id:'${RANDOM}',public:true,owner:{id:'${MINE}'}});`, RANDOM);
+  assert.equal(r.code, 400); assert.equal(r.body.error, 'invalid_resource');
+  assert.deepEqual(r.calls.filter(url => url.includes(RANDOM)), [], 'no Spotify call carries the invented ID');
+});
 test('the older "tracks" address is tried only when "items" does not exist', () => {
   for (const status of [403, 500, 502]) {
     const r = playlistRun(`if(u.includes('/items?'))return json({},${status});if(u.includes('/tracks?'))return json({total:1,items:[{track:song}]});`, NEW);
