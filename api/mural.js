@@ -27,7 +27,12 @@ export function createMuralHandler({store=communityStore,identity=communityIdent
    if(rate.count>=40){res.setHeader('Retry-After','60');return res.status(429).json({error:'too_many_actions'});}
    await writeShared(rateKey,{...rate,count:rate.count+1},60);
    return res.status(200).json(await store().action(action,body,viewer));
-  }catch(e){return res.status(e.status||503).json({error:e.code||'storage_unavailable'});}
+  }catch(e){
+   // Unexpected failures (e.g. Blob limits or a suspended store) keep a generic
+   // public answer, but the real reason goes to the Vercel function logs.
+   if(!e.status)console.error('mural:',e?.name||'Error',e?.message||String(e));
+   return res.status(e.status||503).json({error:e.code||'storage_unavailable'});
+  }
  };
 }
 export default createMuralHandler();

@@ -103,3 +103,32 @@ test('owner can update reply links while keeping real author and text intact',as
  const reply=(await store.replies('guest-one',viewer)).items[0];assert.equal(reply.name,'One');assert.equal(reply.comment,'Reply stays');assert.equal(reply.instagramUrl,'https://www.instagram.com/reply_person/');assert.equal(reply.previews.length,2);
  await assert.rejects(store.action('links',{id:'guest-one',replyId:reply.id,instagramUrl:'@forged'},viewer),e=>e.status===403);
 });
+test('repeated wall visits reuse the shared cache instead of reading storage every time',async()=>{
+ const files=new Map(),people=[{id:'guest-one',name:'One',source:'guest',comment:'Hi',presentAt:1000}];let reads=0,lists=0;
+ const read=async key=>{reads++;return files.has(key)?structuredClone(files.get(key)):null;};
+ const write=async(key,value)=>{files.set(key,{value:structuredClone(value),etag:String(Math.random())});};
+ const memory=new Map(),cache={get:async k=>structuredClone(memory.get(k)),set:async(k,v)=>{memory.set(k,structuredClone(v));}};
+ const store=createCommunityStore({read,write,listing:async prefix=>{lists++;return [...files.keys()].filter(p=>p.startsWith(prefix)).map(pathname=>({pathname}));},presences:async()=>people,cache,now:()=>2000});
+ const viewer={key:'actor-one',guestId:'guest-one',isOwner:false},owner={key:'owner-key',isOwner:true,userId:OWNER_ID,profile:{name:'ogg'}};
+ await store.action('publicar',{requestId:'post-request-1',text:'Novidade'},owner);
+ await store.action('curtir',{id:'guest-one',liked:true},viewer);
+ const first=await store.feed(viewer);const before={reads,lists};
+ for(let i=0;i<5;i++)await store.feed(viewer);
+ assert.deepEqual({reads,lists},before,'later visits do not touch storage');
+ assert.equal(first.find(r=>r.id==='guest-one').likeCount,1);assert.ok(first.some(r=>r.comment==='Novidade'));
+ await store.action('curtir',{id:'guest-one',liked:true},{...viewer,key:'two'});
+ assert.equal((await store.feed(viewer)).find(r=>r.id==='guest-one').likeCount,2,'a new like shows at once');
+ await store.action('publicar',{requestId:'post-request-2',text:'Outra'},owner);
+ assert.ok((await store.feed(viewer)).some(r=>r.comment==='Outra'),'a new post shows at once');
+});
+test('a storage failure is logged with its real reason and still answers storage_unavailable',async()=>{
+ const logged=[],original=console.error;console.error=(...args)=>logged.push(args.join(' '));
+ try{
+  const failing=()=>({feed:async()=>{throw Object.assign(new Error('Vercel Blob: store suspended'),{name:'BlobStoreSuspendedError'});}});
+  const handler=createMuralHandler({store:failing,identity:()=>({isOwner:false,key:'k',valid:()=>false})});
+  const res={headers:{},setHeader(k,v){this.headers[k]=v;},status(n){this.code=n;return this;},json(b){this.body=b;return this;}};
+  await handler({method:'GET',url:'/api/mural?acao=listar'},res);
+  assert.equal(res.code,503);assert.deepEqual(res.body,{error:'storage_unavailable'});
+  assert.match(logged.join('\n'),/BlobStoreSuspendedError/);
+ }finally{console.error=original;}
+});
