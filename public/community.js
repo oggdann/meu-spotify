@@ -3,6 +3,8 @@
   const feed=$('presence-wall'),more=$('more-presences'),sort=$('mural-sort');
   const PAGE=6,moderationOption=$('mural-moderation-option');
   let visible=PAGE,rows=[],cursor=null,loading=false,generation=0,queued=false;
+  // Reading the wall spends a small monthly allowance, so it waits for someone to come near it.
+  let near=!('IntersectionObserver' in window);
   const openThreads=new Map(),editors=new Map(),linkEditors=new Map();
   const requestId=()=>crypto.randomUUID();
   const owner=()=>Boolean(presenceSession?.owner);
@@ -43,6 +45,7 @@
     if(loading){if(!append)queued=true;return;}loading=true;more.disabled=true;const id=++generation;
     try{
       if(!append){presenceSession=await json('/api/presenca?acao=eu');syncSession();}
+      if(!near)return;
       const data=await json('/api/mural?acao=listar&ordem='+encodeURIComponent(sort.value||'recentes')+(append&&cursor?'&cursor='+encodeURIComponent(cursor):''));
       if(id!==generation)return;
       const incoming=data.items||[];
@@ -158,5 +161,9 @@
     try{await act('publicar',{text:$('owner-comment').value,requestId:ownerRequest});ownerRequest=requestId();$('owner-comment').value='';await refresh();}
     catch(error){notice(message(error));}finally{b.disabled=false;}
   });
+  if(!near){
+    const arrival=new IntersectionObserver(entries=>{if(!entries.some(entry=>entry.isIntersecting))return;arrival.disconnect();near=true;refresh();},{rootMargin:'1200px 0px'});
+    arrival.observe($('presenca'));
+  }
   window.oggCommunity={refresh,render};refresh();
 })();

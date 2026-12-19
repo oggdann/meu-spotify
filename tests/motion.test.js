@@ -51,3 +51,9 @@ test('phone details: taps ripple on iPhone, zoom never moves the video, the deck
   assert.match(motion,/item\.uri \+ item\.playedAt === kept/);
   assert.match(css,/--gutter:max\(clamp\(20px,4\.4vw,64px\),env\(safe-area-inset-left\),env\(safe-area-inset-right\)\)/);
 });
+test('the wall is only fetched when someone comes near it, and at once without observer support',()=>{
+  const wall=readFileSync('public/community.js','utf8');
+  assert.match(wall,/let near=!\('IntersectionObserver' in window\)/);
+  assert.ok(wall.indexOf('if(!near)return;')<wall.indexOf("json('/api/mural?acao=listar"));
+  assert.match(wall,/arrival\.disconnect\(\);near=true;refresh\(\)/);
+});
