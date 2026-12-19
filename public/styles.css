@@ -239,8 +239,9 @@ input:disabled,textarea:disabled{opacity:.5}
 
 /* Wall */
 .mural{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,8fr);gap:clamp(32px,6vw,96px);align-items:start}
-.mural-side{display:grid;gap:16px}
-.guest-form,.owner-composer{display:grid;gap:16px;margin-top:8px}
+.mural>*,.mural-side>*,.guest-form>*{min-width:0}
+.mural-side{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
+.guest-form,.owner-composer{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;margin-top:8px}
 .guest-form label,.owner-composer label,.mural-editor label,.mural-reply-form label{display:grid;gap:7px;font-weight:600;font-size:15px}
 .guest-more summary,.presence-access summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:600;font-size:15px;color:var(--accent)}
 summary::-webkit-details-marker{display:none}
@@ -415,7 +416,7 @@ html.sheet-lock{overflow:hidden}
 @media(max-width:820px){
   :root{--head:60px}
   .top{gap:6px;justify-content:space-between}
-  .top::before{bottom:-14px}
+  .top::before{bottom:-14px;background:linear-gradient(color-mix(in srgb,var(--bg) 97%,transparent) 62%,color-mix(in srgb,var(--bg) 80%,transparent) 78%,transparent)}
   .deck-section{padding-top:calc(var(--head) + 24px)}
   html:has(.motion-toggle.is-asking) .stage-in{padding-top:56px}
   .top-logo img{width:78px;height:39px}
@@ -456,9 +457,9 @@ html.sheet-lock{overflow:hidden}
   .record-small{grid-template-columns:64px minmax(0,1fr)}
   .segmented{width:100%}
   .segmented button{flex:1;padding:0 6px}
-  .rankings{grid-template-columns:1fr;gap:40px;margin-top:26px}
+  .rankings{grid-template-columns:minmax(0,1fr);gap:40px;margin-top:26px}
   .rank-link{gap:14px}
-  .mural{grid-template-columns:1fr;gap:40px}
+  .mural{grid-template-columns:minmax(0,1fr);gap:40px}
   .guest-form .btn-main{flex:1}
   .foot{min-height:86svh}
   .foot-row .actions{margin-left:0;width:100%}

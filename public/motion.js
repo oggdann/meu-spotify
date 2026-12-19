@@ -147,7 +147,7 @@ void main(){
     });
     for (const line of lines) line.max = line.tables.reduce((sum, table) => sum + table[table.length - 1], 0);
     for (const old of kinetic.keys()) if (!old.isConnected) { kinetic.delete(old); seen?.unobserve(old); sized.unobserve(old); }
-    const item = { host, lines, width: host.clientWidth, visible: true, waiting: false, start: 0, hold: host.nextElementSibling?.classList.contains('poster-ghost') ? 300 : 0 };
+    const item = { host, lines, width: host.clientWidth, visible: true, waiting: false, start: 0, check: true, again: false, hold: host.nextElementSibling?.classList.contains('poster-ghost') ? 300 : 0 };
     kinetic.set(host, item); seen?.observe(host); sized.observe(host); host.classList.remove('is-waiting');
     if (animate && !still) {
       const rect = host.getBoundingClientRect();
@@ -174,9 +174,18 @@ void main(){
     ghost.querySelectorAll('.poster-line').forEach((row, i) => { row.classList.add('is-entering'); [...row.children].forEach((span, j) => span.animate([{ transform: 'none' }, { transform: 'translateY(-118%)' }], { duration: 420, delay: i * 30 + j * 9, easing: 'cubic-bezier(.6,0,.8,.3)', fill: 'forwards' })); });
     setTimeout(() => ghost.remove(), 900);
   }
+  // What the browser drew has the last word over what was measured.
+  function fits(item) {
+    const over = item.lines.filter(line => line.row.getBoundingClientRect().width > item.width + 2); if (!over.length) return true;
+    if (!item.again) {
+      item.again = true; widths.clear(); measure(item.lines.map(line => line.spans.map(span => span.textContent).join('')).join(''));
+      for (const line of item.lines) { line.tables = line.spans.map(span => widths.get(span.textContent)); line.max = line.tables.reduce((sum, table) => sum + table[table.length - 1], 0); }
+    } else for (const line of over) { const real = line.row.getBoundingClientRect().width; line.size *= item.width * .985 / real; line.row.style.fontSize = line.size.toFixed(1) + 'px'; }
+    return false;
+  }
   function settle(item, now, wave) {
     const rect = item.rect, grow = item.start ? clamp((now - item.start) / 1150, 0, 1) : 1;
-    if (grow === 1) item.start = 0;
+    if (grow === 1 && item.start) { item.start = 0; item.check = true; }
     const full = item.width * .985 * (.62 + .38 * out(grow));
     item.lines.forEach((line, row) => {
       const goal = Math.min(full / line.size, line.max), near = still || touch ? 0 : pointer.near, reach = line.size * 1.25;
@@ -198,6 +207,7 @@ void main(){
       line.stretch = stretch;
       gains.forEach((gain, i) => { const value = Math.round(clamp(stretch * gain, 50, 150)); if (value !== line.shown[i]) { line.shown[i] = value; line.spans[i].style.fontStretch = value + '%'; } });
     });
+    if (grow === 1 && item.check && item.width) { item.tries = (item.tries || 0) + 1; item.check = !fits(item) && item.tries < 5; }
   }
 
   /* ---- Orbit: one lap is one song; the star can be dragged ---- */
@@ -394,7 +404,7 @@ void main(){
     ink.draw(dt); orbit.draw(dt, now); deck.draw();
     // On phones the letters stretch when they arrive and then rest; the sway is CSS.
     const wave = still || touch || quality > 1 ? 0 : .07 + .15 * energy;
-    for (const item of kinetic.values()) if (item.visible && !item.waiting && !item.rest) { settle(item, now, item.lines[0].size > 60 ? wave : wave * .6); item.rest = touch && !item.start; }
+    for (const item of kinetic.values()) if (item.visible && !item.waiting && !item.rest) { settle(item, now, item.lines[0].size > 60 ? wave : wave * .6); item.rest = touch && !item.start && !item.check; }
     // Weaker devices get a lighter version instead of a stuttering one.
     if (!document.hidden && (!still || ink.fading)) wake();
   }
@@ -433,5 +443,5 @@ void main(){
   }
   document.addEventListener('DOMContentLoaded', () => { showChoice(); node('motion-toggle')?.addEventListener('click', () => setMotion(still)); });
   system.addEventListener?.('change', () => { if (!choice) { still = system.matches; if (still) { ink.rest(); for (const item of kinetic.values()) enter(item); } document.documentElement.classList.toggle('calm', still); document.documentElement.classList.toggle('moving', !still); deck.resize(); showChoice(); wake(); } });
-  return { get still() { return still; }, letters, leave, paint, look, launch, flip, close, burst, deck, section: enterSection, resize, tick: wake, dragging: () => orbit.dragging, swap: change => !still && document.startViewTransition ? document.startViewTransition(change) : change() };
+  return { get still() { return still; }, forget: () => widths.clear(), letters, leave, paint, look, launch, flip, close, burst, deck, section: enterSection, resize, tick: wake, dragging: () => orbit.dragging, swap: change => !still && document.startViewTransition ? document.startViewTransition(change) : change() };
 })();

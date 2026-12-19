@@ -205,14 +205,15 @@ function setPoster(node, text, options = {}) {
   for (const old of posters.keys()) if (old.isConnected === false) posters.delete(old);
   window.oggMotion?.leave(node); posters.set(node, { text, options }); node.textContent = text; layoutPoster(node, true);
 }
+function measureWord(word, stretch) {
+  // The ruler lives in a zero-sized box: wider than the screen, it would
+  // stretch the mobile viewport and push the player off screen.
+  if (!ruler) { const box = el('div', 'poster-ruler'); ruler = el('span'); box.setAttribute('aria-hidden', 'true'); box.append(ruler); document.body.append(box); }
+  if (ruler.textContent !== word) ruler.textContent = word;
+  ruler.style.fontStretch = stretch + '%'; return ruler.getBoundingClientRect().width / 100;
+}
 function wordWidth(word) {
-  if (!wordWidths.has(word)) {
-    // The ruler lives in a zero-sized box: wider than the screen, it would
-    // stretch the mobile viewport and push the player off screen.
-    if (!ruler) { const box = el('div', 'poster-ruler'); ruler = el('span'); box.setAttribute('aria-hidden', 'true'); box.append(ruler); document.body.append(box); }
-    ruler.textContent = word;
-    wordWidths.set(word, stretches.map(stretch => { ruler.style.fontStretch = stretch + '%'; return ruler.getBoundingClientRect().width / 100; }));
-  }
+  if (!wordWidths.has(word)) wordWidths.set(word, stretches.map(stretch => measureWord(word, stretch)));
   return wordWidths.get(word);
 }
 function splitLines(words, count) {
@@ -242,21 +243,37 @@ function layoutPoster(node, animate = false) {
   }
   const spans = best.lines.map((line, i) => {
     const target = width * .985 / best.size, sizes = best.widths[i], found = sizes.findIndex(value => value >= target), at = found < 0 ? 5 : Math.max(1, found);
-    const stretch = stretches[at - 1] + (stretches[at] - stretches[at - 1]) * (target - sizes[at - 1]) / (sizes[at] - sizes[at - 1]);
+    const stretch = stretches[at - 1] + (stretches[at] - stretches[at - 1]) * (target - sizes[at - 1]) / (sizes[at] - sizes[at - 1] || 1);
     const span = el('span', 'poster-line', line.join(' ').replaceAll('\u00a0', ' '));
     span.style.fontSize = best.size.toFixed(1) + 'px'; span.dataset.stretch = Math.max(50, Math.min(150, stretch)).toFixed(1) + '%';
     span.style.fontStretch = span.dataset.stretch; return span;
   });
   node.replaceChildren(...spans.flatMap((span, i) => i ? [document.createTextNode(' '), span] : [span]), ...(tail ? [document.createTextNode(' '), el('span', 'poster-tail', tail)] : []));
+  // Last word to the real thing: a name never runs past its column.
+  for (const span of spans) { const real = span.getBoundingClientRect().width; if (real > width + 1) span.style.fontSize = (parseFloat(span.style.fontSize) * width * .985 / real).toFixed(1) + 'px'; }
   window.oggMotion?.letters(node, animate);
 }
-document.fonts?.load('800 100px Anybody').then(() => {
+// iPhones announce the font before they measure with it. Its letters get wider
+// with the stretch; those of the fallback don't, and measuring them cut the titles.
+const fontAnswers = () => measureWord('mno', 150) > measureWord('mno', 50) * 1.3;
+function startPosters() {
+  if (posterReady) return;
   posterReady = true;
   let pageWidth = innerWidth;
   const sizes = new Map(), observer = new ResizeObserver(entries => { for (const { target } of entries) { if (!posters.has(target)) { observer.unobserve(target); sizes.delete(target); continue; } const width = target.clientWidth; if (sizes.get(target) !== width && !(posters.get(target)?.options.fluid && sizes.has(target) && pageWidth === innerWidth)) { const first = !sizes.has(target); sizes.set(target, width); layoutPoster(target, first); } } pageWidth = innerWidth; });
   window.watchPoster = node => observer.observe(node);
   for (const node of posters.keys()) observer.observe(node);
-});
+}
+// A late font, or a late alphabet of it, changes the widths: measure again.
+function remeasure() {
+  if (!posterReady) { if (fontAnswers()) startPosters(); return; }
+  const before = [...wordWidths]; wordWidths.clear();
+  if (!before.some(([word, old]) => wordWidth(word).some((value, i) => Math.abs(value - old[i]) > .02))) return;
+  window.oggMotion?.forget(); for (const node of posters.keys()) layoutPoster(node);
+}
+function awaitFont(tries = 0) { if (posterReady) return; if (fontAnswers() || tries > 40) startPosters(); else setTimeout(awaitFont, 120, tries + 1); }
+document.fonts?.load('800 100px Anybody').then(() => awaitFont(), () => awaitFont());
+document.fonts?.addEventListener?.('loadingdone', remeasure);
 function poster(node, text, options) { setPoster(node, text, options); window.watchPoster?.(node); }
 // The address bar of a phone comes and goes; the title keeps the size of the smaller screen.
 let smallScreen = [0, 0];

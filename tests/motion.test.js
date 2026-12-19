@@ -30,3 +30,11 @@ test('the comet never crosses artwork or the video, and covers keep the Spotify 
   assert.match(css,/svg:has\(use\[href="#i-spotify"\]\)\{width:22px;height:22px;color:#fff\}/);
   assert.match(css,/html\.sheet-lock\{overflow:hidden\}/);
 });
+test('titles wait for a font that really answers and never run past the screen',()=>{
+  const app=readFileSync('public/app.js','utf8');
+  assert.match(app,/measureWord\('mno', 150\) > measureWord\('mno', 50\) \* 1\.3/,'the fallback font is never measured as the title font');
+  assert.match(app,/addEventListener\?\.\('loadingdone', remeasure\)/,'a late font is measured again');
+  assert.match(app,/if \(real > width \+ 1\) span\.style\.fontSize/);
+  assert.match(motion,/getBoundingClientRect\(\)\.width > item\.width \+ 2/,'the drawn width has the last word');
+  assert.match(css,/\.guest-form,\.owner-composer\{display:grid;grid-template-columns:minmax\(0,1fr\)/);
+});
