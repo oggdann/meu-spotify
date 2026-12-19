@@ -38,3 +38,9 @@ test('titles wait for a font that really answers and never run past the screen',
   assert.match(motion,/getBoundingClientRect\(\)\.width > item\.width \+ 2/,'the drawn width has the last word');
   assert.match(css,/\.guest-form,\.owner-composer\{display:grid;grid-template-columns:minmax\(0,1fr\)/);
 });
+test('the online light is green while playing and amber when it stops',()=>{
+  const app=readFileSync('public/app.js','utf8');
+  assert.match(css,/\.live-dot\{--light:#2bee6b/);assert.match(css,/\.live-dot\.offline\{--light:#ffb02e\}/);
+  assert.match(css,/\.live-dot\.offline::before\{animation:none/);
+  assert.match(app,/classList\.toggle\('offline', !data\.isPlaying\)/);
+});

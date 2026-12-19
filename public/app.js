@@ -858,7 +858,7 @@ async function pollNow() {
   try { renderNow(await getJson('/api/musica')); }
   catch (error) {
     state.failures++; state.retryMs = Math.max((error.retryAfter || 0) * 1000, Math.min(60000, 8000 * 2 ** Math.min(state.failures, 3)));
-    $('owner-status').textContent = 'Reconectando ao Spotify';
+    $('owner-status').textContent = 'Reconectando ao Spotify'; $('live-dot').classList.add('offline');
     $('audio-note').textContent = 'A conexão oscilou. Vou tentar de novo em instantes.';
     if (!state.now) { poster($('track-title'), 'O som volta já', stageHeight); $('track-artist').textContent = 'As playlists continuam aqui embaixo.'; }
   } finally { pollTimer = setTimeout(pollNow, state.retryMs); }
