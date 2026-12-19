@@ -19,7 +19,8 @@ function placeYouTube() {
   }
   const rect = $('cover-image').getBoundingClientRect();
   const width = document.documentElement.clientWidth || window.innerWidth;
-  const height = window.visualViewport?.height || window.innerHeight;
+  // The whole screen: neither pinch zoom nor the keyboard may move or pause the video.
+  const height = Math.max(window.innerHeight || 0, (window.visualViewport?.height || 0) * (window.visualViewport?.scale || 1));
   const visibleWidth = Math.max(0, Math.min(rect.right, width) - Math.max(rect.left, 0));
   const header = document.querySelector?.('.top')?.getBoundingClientRect().bottom || 0;
   const visibleHeight = Math.max(0, Math.min(rect.bottom, height) - Math.max(rect.top, header));
@@ -277,7 +278,7 @@ document.fonts?.addEventListener?.('loadingdone', remeasure);
 function poster(node, text, options) { setPoster(node, text, options); window.watchPoster?.(node); }
 // The address bar of a phone comes and goes; the title keeps the size of the smaller screen.
 let smallScreen = [0, 0];
-const screenHeight = () => { if (smallScreen[0] !== innerWidth || innerHeight < smallScreen[1]) smallScreen = [innerWidth, innerHeight]; return smallScreen[1]; };
+const screenHeight = () => { if (smallScreen[0] === innerWidth && document.activeElement?.matches?.('input, textarea, select')) return smallScreen[1]; /* the keyboard is not a smaller screen */ if (smallScreen[0] !== innerWidth || innerHeight < smallScreen[1]) smallScreen = [innerWidth, innerHeight]; return smallScreen[1]; };
 const stageHeight = { get maxSize() { return innerWidth <= 820 ? 130 : 330; }, maxHeight: () => innerWidth <= 820 ? Math.min(196, screenHeight() * .24) : innerHeight * .28 };
 function setArtwork(url) {
   const source = safeUrl(url, true), image = $('album-art');

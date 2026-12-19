@@ -44,3 +44,10 @@ test('the online light is green while playing and amber when it stops',()=>{
   assert.match(css,/\.live-dot\.offline::before\{animation:none/);
   assert.match(app,/classList\.toggle\('offline', !data\.isPlaying\)/);
 });
+test('phone details: taps ripple on iPhone, zoom never moves the video, the deck remembers its cover',()=>{
+  const app=readFileSync('public/app.js','utf8');
+  assert.match(motion,/addEventListener\('pointerup', event => \{ const press = pointer\.press; if \(event\.pointerType === 'touch'/);
+  assert.match(app,/visualViewport\?\.height \|\| 0\) \* \(window\.visualViewport\?\.scale \|\| 1\)/);
+  assert.match(motion,/item\.uri \+ item\.playedAt === kept/);
+  assert.match(css,/--gutter:max\(clamp\(20px,4\.4vw,64px\),env\(safe-area-inset-left\),env\(safe-area-inset-right\)\)/);
+});

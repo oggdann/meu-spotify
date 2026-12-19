@@ -9,7 +9,7 @@
   --text:#fff;--ink:#111;
   --line:color-mix(in srgb,#fff 16%,transparent);
   --display:'Anybody',Impact,sans-serif;--body:'Instrument Sans',system-ui,sans-serif;
-  --gutter:clamp(20px,4.4vw,64px);--head:72px;
+  --gutter:max(clamp(20px,4.4vw,64px),env(safe-area-inset-left),env(safe-area-inset-right));--head:72px;
   --edge:max(var(--gutter),calc((100% - 1560px)/2));
   color-scheme:dark;scroll-behavior:smooth;scroll-padding-top:calc(var(--head) + 8px);scroll-padding-bottom:24px;
   --spring:cubic-bezier(.2,.8,.2,1);
@@ -352,7 +352,7 @@ html.sheet-lock{overflow:hidden}
 @keyframes fade{from{opacity:0}}
 
 /* Player dock: only when the stage controls are out of sight */
-.player-dock{position:fixed;z-index:33;right:20px;bottom:max(20px,env(safe-area-inset-bottom));width:min(420px,calc(100vw - 20px));max-height:calc(100svh - 96px);overflow-y:auto;background:color-mix(in srgb,var(--tone) 80%,var(--bg));border-radius:20px;padding:16px;box-shadow:0 18px 60px #000a;animation:rise .35s cubic-bezier(.2,.8,.2,1)}
+.player-dock{position:fixed;z-index:33;right:max(20px,env(safe-area-inset-right));bottom:max(20px,env(safe-area-inset-bottom));width:min(420px,calc(100vw - 20px));max-height:calc(100svh - 96px);overflow-y:auto;background:color-mix(in srgb,var(--tone) 80%,var(--bg));border-radius:20px;padding:16px;box-shadow:0 18px 60px #000a;animation:rise .35s cubic-bezier(.2,.8,.2,1)}
 .dock-top{display:flex;align-items:center;gap:8px}
 .dock-heading{display:grid;flex:1;min-width:0;font-size:14px;color:var(--soft)}
 .dock-heading>svg,.dock-state,.selected-track{display:none}
@@ -393,7 +393,7 @@ html.sheet-lock{overflow:hidden}
 .inline-video-slot{position:absolute;left:var(--video-left,0);top:var(--video-top,0);width:var(--video-width,0);height:var(--video-height,0);z-index:24;background:#000;overflow:hidden;border-radius:8px}
 .inline-video-slot #youtube-player{width:100%;height:100%}
 .inline-video-slot iframe{display:block;width:100%;height:100%;min-width:200px;min-height:200px;border:0}
-.inline-video-slot.is-floating{position:fixed;left:auto;top:auto;right:20px;bottom:max(calc(var(--floating-bottom,14px) + 6px),env(safe-area-inset-bottom));width:min(420px,calc(100vw - 20px));height:216px;padding:8px;z-index:34;display:grid;grid-template-columns:200px minmax(0,1fr);gap:14px;border-radius:20px;background:color-mix(in srgb,var(--tone) 80%,var(--bg));box-shadow:0 18px 60px #000a;animation:rise .35s cubic-bezier(.2,.8,.2,1)}
+.inline-video-slot.is-floating{position:fixed;left:auto;top:auto;right:max(20px,env(safe-area-inset-right));bottom:max(calc(var(--floating-bottom,14px) + 6px),env(safe-area-inset-bottom));width:min(420px,calc(100vw - 20px));height:216px;padding:8px;z-index:34;display:grid;grid-template-columns:200px minmax(0,1fr);gap:14px;border-radius:20px;background:color-mix(in srgb,var(--tone) 80%,var(--bg));box-shadow:0 18px 60px #000a;animation:rise .35s cubic-bezier(.2,.8,.2,1)}
 .inline-video-slot.is-floating #youtube-player{grid-column:1;grid-row:1;width:200px;height:200px;border-radius:12px;overflow:hidden;background:#000}
 .mini-video-toolbar{display:grid;grid-column:2;grid-row:1;position:relative;grid-template-columns:48px 44px 1fr;grid-template-rows:minmax(0,1fr) auto auto;gap:12px 6px;align-items:center;padding:8px 6px 4px 0;min-width:0}
 .mini-info{grid-column:1/-1;align-self:start;display:grid;gap:4px;padding-right:38px;min-width:0}
@@ -442,6 +442,8 @@ html.sheet-lock{overflow:hidden}
   .stage-art{order:4;align-self:center;margin-block:auto;padding-top:14px;box-sizing:content-box;width:100%;height:calc(var(--cover)*1.6)}
   .stage-time{order:5;justify-items:center;text-align:center}
   .owner-playlist{order:6;justify-content:center;margin-top:14px}
+  /* Its place stays when there is no playlist, so buttons below don't slip from the finger. */
+  .owner-playlist[hidden]{display:flex!important;visibility:hidden}
   .audio-note{order:7;text-align:center;max-width:none;margin-top:12px}
   .stage-do .btn-main{flex:1;max-width:340px;min-height:54px;padding-inline:16px;font-size:16px}
   .stage-do .btn{min-height:54px;padding-inline:16px}
@@ -472,9 +474,9 @@ html.sheet-lock{overflow:hidden}
   .sheet{inset:auto 0 0;width:100%;height:min(88svh,820px);border-radius:24px 24px 0 0;animation-name:sheet-up}
   .sheet-head>img{width:80px;height:80px}
   .sheet>.actions .btn{flex:1;padding-inline:12px}
-  .player-dock{right:10px;bottom:max(10px,env(safe-area-inset-bottom))}
+  .player-dock{right:max(10px,env(safe-area-inset-right));bottom:max(10px,env(safe-area-inset-bottom))}
   .on-stage .player-dock:not(.collapsed){left:10px;bottom:auto;top:calc(var(--head) + 4px)}
-  .inline-video-slot.is-floating{right:10px;bottom:max(calc(var(--floating-bottom,14px) - 4px),env(safe-area-inset-bottom))}
+  .inline-video-slot.is-floating{right:max(10px,env(safe-area-inset-right));bottom:max(calc(var(--floating-bottom,14px) - 4px),env(safe-area-inset-bottom))}
 }
 @keyframes sheet-up{from{translate:0 80px;opacity:0}}
 @media(max-width:400px){

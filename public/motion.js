@@ -168,8 +168,8 @@ void main(){
   // The previous title leaves upwards while the next one arrives.
   function leave(host) {
     const item = kinetic.get(host); if (still || !item || !item.visible || item.waiting || !host.offsetParent) return;
-    const ghost = host.cloneNode(true); ghost.removeAttribute('id'); ghost.setAttribute('aria-hidden', 'true'); ghost.classList.add('poster-ghost');
-    Object.assign(ghost.style, { left: host.offsetLeft + 'px', top: host.offsetTop + 'px', width: host.offsetWidth + 'px', height: host.offsetHeight + 'px' });
+    const look = getComputedStyle(host), ghost = host.cloneNode(true); ghost.removeAttribute('id'); ghost.setAttribute('aria-hidden', 'true'); ghost.classList.add('poster-ghost');
+    Object.assign(ghost.style, { display: look.display, alignContent: look.alignContent, left: host.offsetLeft + 'px', top: host.offsetTop + 'px', width: host.offsetWidth + 'px', height: host.offsetHeight + 'px' });
     host.after(ghost);
     ghost.querySelectorAll('.poster-line').forEach((row, i) => { row.classList.add('is-entering'); [...row.children].forEach((span, j) => span.animate([{ transform: 'none' }, { transform: 'translateY(-118%)' }], { duration: 420, delay: i * 30 + j * 9, easing: 'cubic-bezier(.6,0,.8,.3)', fill: 'forwards' })); });
     setTimeout(() => ghost.remove(), 900);
@@ -278,7 +278,7 @@ void main(){
   /* ---- Deck: the cover in front sets the colour of the page ---- */
   const deck = (() => {
     const list = node('recent-list');
-    let items = [], cards = [], pitch = 0, big = 0, front = -1, visible = false, dirty = true, drag = null, offset = 0, release = 0, calmDown = 0;
+    let items = [], cards = [], pitch = 0, big = 0, front = -1, visible = false, dirty = true, drag = null, offset = 0, release = 0, calmDown = 0, kept = '';
     function resize() {
       if (!cards.length) return;
       pitch = cards[0].offsetWidth; big = cards[0].firstElementChild.offsetWidth; offset = cards[0].offsetLeft + pitch / 2 - list.clientWidth / 2; dirty = true;
@@ -288,9 +288,9 @@ void main(){
     function draw() {
       if (!visible || !dirty || !pitch) return;
       dirty = false; const spot = (list.scrollLeft - offset) / pitch, gap = pitch * .5 + big * .5 + pitch * .1;
-      const free = native && !still;
+      const free = native && !still, reach = Math.max(5, Math.ceil(list.clientWidth / pitch / 2) + 1); // a wide screen shows more covers
       cards.forEach((card, i) => {
-        const o = i - spot, d = Math.abs(o), close = d <= 5, layer = String(Math.max(1, 20 - Math.round(d)));
+        const o = i - spot, d = Math.abs(o), close = d <= reach, layer = String(Math.max(1, 20 - Math.round(d)));
         if (card.isNear !== close) { card.isNear = close; card.classList.toggle('is-near', close); }
         if (!close) return;
         if (card.style.zIndex !== layer) card.style.zIndex = layer;
@@ -301,7 +301,7 @@ void main(){
         card.style.setProperty('--near', near.toFixed(3));
       });
       const index = clamp(Math.round(spot), 0, cards.length - 1);
-      if (index !== front) { const first = front < 0; front = index; cards.forEach((card, i) => { card.classList.toggle('is-front', i === index); card.firstElementChild.tabIndex = i === index ? 0 : -1; }); 
+      if (index !== front) { const first = front < 0; front = index; kept = items[front] ? items[front].uri + items[front].playedAt : ''; cards.forEach((card, i) => { card.classList.toggle('is-front', i === index); card.firstElementChild.tabIndex = i === index ? 0 : -1; }); 
         // A fling passes many covers: name and colour wait for the one it settles on.
         const name = () => { if (items[front]) { showDeckSong(items[front]); look(); } };
         clearTimeout(calmDown); if (first) name(); else calmDown = setTimeout(name, 110);
@@ -327,7 +327,7 @@ void main(){
     list?.addEventListener('focusin', event => { const index = cards.indexOf(event.target.closest?.('.played')); if (index >= 0 && index !== front && event.target.matches(':focus-visible')) go(index); });
     return {
       resize, draw, go, step(move) { go(front + move); }, get cover() { return items[front]?.albumImageUrl; },
-      set(next) { const uri = items[front]?.uri + items[front]?.playedAt; items = next; cards = [...list.children]; const index = Math.max(0, items.findIndex(item => item.uri + item.playedAt === uri)); front = -1; resize(); go(index, 'auto'); wake(); }
+      set(next) { items = next; cards = [...list.children]; const index = Math.max(0, items.findIndex(item => item.uri + item.playedAt === kept)); front = -1; resize(); go(index, 'auto'); wake(); }
     };
   })();
 
@@ -422,8 +422,9 @@ void main(){
   for (const name of ['pointerup', 'pointercancel']) addEventListener(name, event => { if (event.pointerType !== 'mouse') pointer.over = false; }, { passive: true });
   document.documentElement.addEventListener('pointerleave', () => { pointer.over = false; });
   addEventListener('pointerdown', event => { pointer.press = { x: event.clientX, y: event.clientY, at: performance.now() }; if (event.pointerType === 'touch') return; pointer.x = event.clientX; pointer.y = event.clientY; pointer.over = true; if (!still) ink.drop(event.clientX, event.clientY, .9); }, { passive: true, capture: true });
-  // On touch only a real tap makes a ripple; starting to scroll doesn't shake the page.
-  addEventListener('click', event => { if (event.pointerType === 'touch' && !still) { ink.drop(event.clientX, event.clientY, .8); wake(); } }, { passive: true, capture: true });
+  // On touch only a real tap makes a ripple; a scroll ends in pointercancel. (On
+  // iPhones the click claims to come from a mouse, so the finger is read here.)
+  addEventListener('pointerup', event => { const press = pointer.press; if (event.pointerType === 'touch' && !still && press && performance.now() - press.at < 600 && Math.hypot(event.clientX - press.x, event.clientY - press.y) < 12) { ink.drop(event.clientX, event.clientY, .8); wake(); } }, { passive: true, capture: true });
   for (const name of ['pointermove', 'pointerdown', 'keydown', 'wheel', 'touchstart']) addEventListener(name, () => { lastInput = performance.now(); }, { passive: true, capture: true });
   document.addEventListener('DOMContentLoaded', () => { live = true; resize(); if ('ResizeObserver' in window) new ResizeObserver(resize).observe(node('cover-image')); });
   document.fonts?.ready.then(movePill);
