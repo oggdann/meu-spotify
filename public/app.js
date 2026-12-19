@@ -24,7 +24,10 @@ function placeYouTube() {
   const header = document.querySelector?.('.top')?.getBoundingClientRect().bottom || 0;
   const visibleHeight = Math.max(0, Math.min(rect.bottom, height) - Math.max(rect.top, header));
   // Nothing may cover the player: once the cover reaches the sticky header, the video leaves it.
-  const coverVisible = rect.width > 0 && rect.height > 0 && rect.top >= header - 1 && visibleWidth * visibleHeight >= rect.width * rect.height * .5;
+  // The header fades out a little below its edge; coming back asks for a bit more room,
+  // so the video doesn't jump back and forth at the limit.
+  const fade = !document.documentElement.classList.contains('scrolled') ? -1 : (width <= 820 ? 14 : 34) + (slot.classList.contains('is-floating') ? 16 : 0);
+  const coverVisible = rect.width > 0 && rect.height > 0 && rect.top >= header + fade && visibleWidth * visibleHeight >= rect.width * rect.height * .5;
   if (coverVisible) videoHasBeenVisible = true;
   const expanded = !$('player-dock').classList.contains('collapsed');
   const dock = $('player-dock').getBoundingClientRect();
@@ -32,9 +35,11 @@ function placeYouTube() {
   const floating = !coverVisible && videoHasBeenVisible && !miniVideoDismissed && state.wantsAudio && width >= 228 && height >= bottom + 244;
   slot.classList.toggle('is-floating', floating); document.body.classList.toggle('video-floating', floating);
   $('mini-video-toolbar').hidden = !floating;
-  slot.style.setProperty('--video-left', rect.left + 'px'); slot.style.setProperty('--video-top', rect.top + 'px');
-  slot.style.setProperty('--video-width', rect.width + 'px'); slot.style.setProperty('--video-height', rect.height + 'px');
-  slot.style.setProperty('--floating-bottom', bottom + 'px');
+  // Page coordinates: in the cover the video scrolls with the page by itself. Moving
+  // it by script on every scroll made it tremble on phones.
+  const spot = { left: rect.left + (window.scrollX || 0), top: rect.top + (window.scrollY || 0), width: rect.width, height: rect.height };
+  for (const [key, value] of Object.entries(spot)) { const next = Math.round(value * 10) / 10 + 'px'; if (slot['spot' + key] !== next) { slot['spot' + key] = next; slot.style.setProperty('--video-' + key, next); } }
+  if (slot.spotBottom !== bottom) { slot.spotBottom = bottom; slot.style.setProperty('--floating-bottom', bottom + 'px'); }
   const wasVisible = youtubeVisible;
   youtubeVisible = floating || coverVisible;
   if (wasVisible === youtubeVisible || state.transitioning || state.controller !== youtubeAdapter) return;
@@ -181,7 +186,7 @@ async function setCoverPalette(url) {
   paletteSource = source;
   const palette = await readPalette(source);
   if (!palette || source !== paletteSource) return;
-  songPalette = palette; showPalette(palette, true);
+  songPalette = palette; if (!focusing) showPalette(palette, true); // a cover being looked at keeps its colour
 }
 async function focusCover(url, keepNeutral = false) {
   const id = ++focusId, palette = url ? await readPalette(url) : null;
@@ -217,7 +222,7 @@ function splitLines(words, count) {
   return result;
 }
 function layoutPoster(node, animate = false) {
-  const { text, options } = posters.get(node) || {};
+  const { text, options = {} } = posters.get(node) || {};
   // A fluid name must still fit when its panel is the narrow one.
   const width = node.clientWidth * (options.fluid && innerWidth > 820 ? .74 : 1);
   if (!posterReady || !text || !width) return;
@@ -248,12 +253,15 @@ function layoutPoster(node, animate = false) {
 document.fonts?.load('800 100px Anybody').then(() => {
   posterReady = true;
   let pageWidth = innerWidth;
-  const sizes = new Map(), observer = new ResizeObserver(entries => { for (const { target } of entries) { const width = target.clientWidth; if (sizes.get(target) !== width && !(posters.get(target)?.options.fluid && sizes.has(target) && pageWidth === innerWidth)) { const first = !sizes.has(target); sizes.set(target, width); layoutPoster(target, first); } } });
+  const sizes = new Map(), observer = new ResizeObserver(entries => { for (const { target } of entries) { if (!posters.has(target)) { observer.unobserve(target); sizes.delete(target); continue; } const width = target.clientWidth; if (sizes.get(target) !== width && !(posters.get(target)?.options.fluid && sizes.has(target) && pageWidth === innerWidth)) { const first = !sizes.has(target); sizes.set(target, width); layoutPoster(target, first); } } pageWidth = innerWidth; });
   window.watchPoster = node => observer.observe(node);
   for (const node of posters.keys()) observer.observe(node);
 });
 function poster(node, text, options) { setPoster(node, text, options); window.watchPoster?.(node); }
-const stageHeight = { get maxSize() { return innerWidth <= 820 ? 130 : 330; }, maxHeight: () => innerWidth <= 820 ? Math.min(196, innerHeight * .26) : innerHeight * .28 };
+// The address bar of a phone comes and goes; the title keeps the size of the smaller screen.
+let smallScreen = [0, 0];
+const screenHeight = () => { if (smallScreen[0] !== innerWidth || innerHeight < smallScreen[1]) smallScreen = [innerWidth, innerHeight]; return smallScreen[1]; };
+const stageHeight = { get maxSize() { return innerWidth <= 820 ? 130 : 330; }, maxHeight: () => innerWidth <= 820 ? Math.min(196, screenHeight() * .24) : innerHeight * .28 };
 function setArtwork(url) {
   const source = safeUrl(url, true), image = $('album-art');
   image.hidden = !source;

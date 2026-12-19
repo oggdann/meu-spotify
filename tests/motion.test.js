@@ -22,7 +22,7 @@ test('motion survives pausing and turning back on, and stays still when paused',
   assert.match(motion,/splash\(from\) \{.*drops = \[\{ at, age: 0, force: 1 \}\]; \},/,'one drop on restart, never past the uniform array');
   assert.match(motion,/drops\.slice\(-6\)\.forEach/);
   assert.match(motion,/function enter\(item\) \{\n    if \(still\)/,'paused titles appear without animation');
-  assert.match(motion,/near = still \? 0 : pointer\.near/);
+  assert.match(motion,/near = still \|\| touch \? 0 : pointer\.near/);
   assert.match(motion,/function wake\(\) \{ if \(live &&/,'nothing is drawn before app.js is ready');
 });
 test('the comet never crosses artwork or the video, and covers keep the Spotify mark size',()=>{

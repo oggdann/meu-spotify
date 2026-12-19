@@ -12,14 +12,20 @@ window.oggMotion = (() => {
   const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
   const smooth = t => t * t * (3 - 2 * t), out = t => 1 - (1 - t) ** 4;
   const spring = 'cubic-bezier(.2,.8,.2,1)';
+  // Phones: fingers scroll, they don't hover. Nothing follows the finger there,
+  // and continuous effects stay on the compositor instead of in layout.
+  const touch = matchMedia('(hover: none), (pointer: coarse)').matches;
+  document.documentElement.classList.toggle('touch', touch);
+  // Covers follow the swipe in the browser itself where it can (Chrome, Safari 26).
+  const native = Boolean(window.CSS?.supports?.('animation-timeline: view()') && CSS.supports('animation-range: cover'));
   const pointer = { x: innerWidth / 2, y: innerHeight * .4, near: 0, over: false, lastX: 0, lastY: 0, press: null };
-  let viewW = document.documentElement.clientWidth, viewH = innerHeight, energy = .4, section = 'agora';
+  let live = false, viewW = document.documentElement.clientWidth, viewH = innerHeight, energy = .4, section = 'agora';
 
   /* ---- Ink: four colours of the cover flowing in a low resolution canvas ---- */
   const ink = (() => {
     const canvas = node('ink'), linear = value => ((value / 255) ** 2.2);
     const dims = { agora: 0, recentes: .12, playlists: .5, numeros: .62, presenca: .66, fim: .1 };
-    let gl, at = {}, scale = .5, time = 40, dim = 0, lost = false;
+    let gl, at = {}, high = 1, scale = .5, time = 40, dim = 0, lost = false;
     let base = new Float32Array(12).fill(.012), target = base.slice(), back = new Float32Array(3).fill(.005), backTarget = back.slice();
     let waves = [], drops = [], hot = [0, 0, 0];
     const fragment = `precision highp float;
@@ -65,19 +71,22 @@ void main(){
     }
     function resize() {
       if (!gl) return;
-      const width = Math.max(2, Math.round(Math.min(960, viewW * scale))), height = Math.max(2, Math.round(width * viewH / viewW));
-      if (canvas.width !== width || canvas.height !== height) { canvas.width = width; canvas.height = height; gl.viewport(0, 0, width, height); }
+      // The canvas is as tall as the screen without the address bar, so the bar
+      // coming and going never redraws the background from scratch.
+      high = canvas.clientHeight || viewH;
+      const width = Math.max(2, Math.round(Math.min(960, viewW * scale))), height = Math.max(2, Math.round(width * high / viewW));
+      if (canvas.width !== width || canvas.height !== height) { canvas.width = width; canvas.height = height; gl.viewport(0, 0, width, height); if (live) this.draw(0); }
     }
-    const space = (x, y) => { const m = Math.min(viewW, viewH); return [(x - viewW / 2) / m, (viewH / 2 - y) / m]; };
-    const reach = ([x, y]) => { const m = Math.min(viewW, viewH); return Math.hypot(Math.abs(x) + viewW / 2 / m, Math.abs(y) + viewH / 2 / m) + .35; };
+    const space = (x, y) => { const m = Math.min(viewW, high); return [(x - viewW / 2) / m, (high / 2 - y) / m]; };
+    const reach = ([x, y]) => { const m = Math.min(viewW, high); return Math.hypot(Math.abs(x) + viewW / 2 / m, Math.abs(y) + high / 2 / m) + .35; };
     const lerp = (from, to, k) => { for (let i = 0; i < from.length; i++) from[i] += (to[i] - from[i]) * k; };
     const ready = Boolean(canvas) && setup();
     document.documentElement.classList.toggle('no-ink', !ready);
     canvas?.addEventListener('webglcontextlost', event => { event.preventDefault(); lost = true; });
-    canvas?.addEventListener('webglcontextrestored', () => { lost = !setup(); canvas.width = 0; resize(); });
-    return {
+    canvas?.addEventListener('webglcontextrestored', () => { lost = !setup(); canvas.width = 0; api.resize(); });
+    const api = {
       ready, resize,
-      lower() { scale = Math.max(.22, scale * .66); resize(); },
+      lower() { scale = Math.max(.22, scale * .66); this.resize(); },
       paint(palette, origin) {
         target = Float32Array.from(palette.ink.flat().map(linear)); backTarget = Float32Array.from(palette.background.map(linear));
         if (still || !origin) { if (still) { waves = []; drops = []; } return; } // only a fade
@@ -99,19 +108,20 @@ void main(){
         drops = drops.filter(drop => drop.age < 2.6);
         dim += ((dims[section] ?? .5) - dim) * (still ? 1 : 1 - Math.exp(-dt * 3));
         const [one, two] = waves, wave = item => item ? [...item.from, smooth(item.p) || .002, item.reach] : [0, 0, 0, 1];
-        gl.uniform2f(at.R, canvas.width, canvas.height); gl.uniform1f(at.T, time); gl.uniform1f(at.M, dim); gl.uniform1f(at.S, -scrollY / viewH * .55);
+        gl.uniform2f(at.R, canvas.width, canvas.height); gl.uniform1f(at.T, time); gl.uniform1f(at.M, dim); gl.uniform1f(at.S, -Math.max(0, scrollY) / high * .55);
         gl.uniform3fv(at.A, base); gl.uniform3fv(at.B, one?.colors || base); gl.uniform3fv(at.C, two?.colors || base);
         gl.uniform3fv(at.G, back); gl.uniform3fv(at.H, hot); gl.uniform4fv(at.P, wave(one)); gl.uniform4fv(at.Q, wave(two));
         const list = new Float32Array(24); drops.slice(-6).forEach((drop, i) => list.set([...drop.at, drop.age, drop.force], i * 4)); gl.uniform4fv(at.D, list);
         gl.drawArrays(gl.TRIANGLES, 0, 3);
       }
     };
+    return api;
   })();
 
   /* ---- Elastic letters: the line keeps its width, the letters share it ---- */
   const widths = new Map(), steps = [50, 57, 65, 72, 80, 90, 100, 112, 125, 137, 150], kinetic = new Map();
   const seen = 'IntersectionObserver' in window ? new IntersectionObserver(entries => { for (const entry of entries) { const item = kinetic.get(entry.target); if (item) { item.visible = entry.isIntersecting; if (entry.isIntersecting && item.waiting) enter(item); } } }) : null;
-  const sized = new ResizeObserver(entries => { for (const entry of entries) { const item = kinetic.get(entry.target); if (item) item.width = entry.contentRect.width; } });
+  const sized = new ResizeObserver(entries => { for (const entry of entries) { const item = kinetic.get(entry.target); if (item && item.width !== entry.contentRect.width) { item.width = entry.contentRect.width; item.rest = false; wake(); } } });
   function measure(text) {
     const missing = [...new Set(text)].filter(char => !widths.has(char));
     if (!missing.length) return;
@@ -147,7 +157,7 @@ void main(){
   }
   function enter(item) {
     if (still) { item.waiting = false; item.hold = 0; item.start = 0; item.host.classList.remove('is-waiting'); return; }
-    const hold = item.hold; item.hold = 0; item.waiting = false; item.start = performance.now() + hold; item.host.classList.remove('is-waiting');
+    const hold = item.hold; item.hold = 0; item.rest = false; item.waiting = false; item.start = performance.now() + hold; item.host.classList.remove('is-waiting');
     item.lines.forEach((line, i) => {
       line.row.classList.add('is-entering');
       line.spans.forEach((span, j) => span.animate([{ transform: 'translateY(118%)' }, { transform: 'none' }], { duration: 760, delay: hold + i * 70 + j * 20, easing: spring, fill: 'backwards' }));
@@ -169,7 +179,7 @@ void main(){
     if (grow === 1) item.start = 0;
     const full = item.width * .985 * (.62 + .38 * out(grow));
     item.lines.forEach((line, row) => {
-      const goal = Math.min(full / line.size, line.max), near = still ? 0 : pointer.near, reach = line.size * 1.25;
+      const goal = Math.min(full / line.size, line.max), near = still || touch ? 0 : pointer.near, reach = line.size * 1.25;
       const y = rect ? rect.top + (row + .5) * line.size * .9 : 0, dy = (pointer.y - y) / (line.size * .95);
       let x = rect ? rect.left : 0; const gains = [];
       line.spans.forEach((span, i) => {
@@ -193,13 +203,16 @@ void main(){
   /* ---- Orbit: one lap is one song; the star can be dragged ---- */
   const orbit = (() => {
     const canvas = node('orbit'), handle = node('orbit-handle'), context = canvas?.getContext('2d');
-    let size = 0, cover = 0, angle = -.22, squash = .73, shown = 0, trail = [], dragging = null, accent = '#fff', visible = true, star = { x: 0, y: 0 }, reads = 0;
+    let size = 0, cover = 0, angle = -.22, squash = .73, wide = 1, shown = 0, trail = [], dragging = null, accent = '#fff', visible = true, star = { x: 0, y: 0 }, reads = 0, room = 0;
     const dust = Array.from({ length: 46 }, (_, i) => ({ a: i * 2.399, r: .9 + (i * .618 % 1) * .36, s: .35 + (i * .414 % 1) * .9, v: .02 + (i * .732 % 1) * .06 }));
-    const point = (a, r = 1) => { const x = Math.cos(a) * cover * r * 1.0, y = Math.sin(a) * cover * r * squash; return [x * Math.cos(angle) - y * Math.sin(angle), x * Math.sin(angle) + y * Math.cos(angle)]; };
+    const point = (a, r = 1) => { const x = Math.cos(a) * cover * r * wide, y = Math.sin(a) * cover * r * squash; return [x * Math.cos(angle) - y * Math.sin(angle), x * Math.sin(angle) + y * Math.cos(angle)]; };
     const turn = p => -Math.PI / 2 + p * Math.PI * 2;
     function resize() {
       if (!canvas) return;
-      const art = node('cover-image').getBoundingClientRect(); cover = art.width; size = Math.round(cover * 2.7);
+      const art = node('cover-image').getBoundingClientRect(); if (cover === art.width && room === viewW) return; // same place, nothing to redraw
+      room = viewW; cover = art.width;
+      // On a phone the whole lap fits the screen, around the cover and never over it.
+      wide = cover ? Math.min(1, (viewW / 2 - 20) / cover) : 1; size = Math.min(Math.round(cover * 2.7), Math.round(cover * wide * 2.9));
       const ratio = Math.min(2, devicePixelRatio || 1); canvas.style.width = canvas.style.height = size + 'px'; canvas.width = canvas.height = Math.round(size * ratio);
       context.setTransform(ratio, 0, 0, ratio, canvas.width / 2, canvas.height / 2);
     }
@@ -210,7 +223,7 @@ void main(){
     }
     function ratioAt(event) {
       const rect = canvas.getBoundingClientRect(), x = event.clientX - rect.left - rect.width / 2, y = event.clientY - rect.top - rect.height / 2;
-      const px = x * Math.cos(-angle) - y * Math.sin(-angle), py = (x * Math.sin(-angle) + y * Math.cos(-angle)) / squash;
+      const px = (x * Math.cos(-angle) - y * Math.sin(-angle)) / wide, py = (x * Math.sin(-angle) + y * Math.cos(-angle)) / squash;
       return ((Math.atan2(py, px) + Math.PI / 2) / (Math.PI * 2) + 1) % 1;
     }
     handle?.addEventListener('pointerdown', event => { event.preventDefault(); handle.focus({ preventScroll: true }); handle.setPointerCapture(event.pointerId); dragging = ratioAt(event); wake(); });
@@ -231,8 +244,10 @@ void main(){
         if (!canvas || !visible || !cover) return;
         const head = playhead(), goal = dragging ?? (head.duration ? head.position / head.duration : head.full ? 1 : 0);
         const gap = goal - shown; shown = dragging != null || still || Math.abs(gap) < .004 ? goal : shown + gap * (1 - Math.exp(-dt * 4));
-        angle += (-.22 + (pointer.x / viewW - .5) * .22 - angle) * (1 - Math.exp(-dt * 3)); squash += (.74 + (pointer.y / viewH - .5) * .1 - squash) * (1 - Math.exp(-dt * 3));
-        if (still) { angle = -.22; squash = .73; }
+        const tight = wide < 1, rest = tight ? -.1 : -.22;
+        const tilt = touch ? Math.sin(now * .00035) * .07 : (pointer.x / viewW - .5) * .22, lean = touch ? 0 : (pointer.y / viewH - .5) * .1;
+        angle += (rest + tilt - angle) * (1 - Math.exp(-dt * 3)); squash += ((tight ? .77 : .74) + lean - squash) * (1 - Math.exp(-dt * 3));
+        if (still) { angle = rest; squash = tight ? .77 : .73; }
         if (++reads % 6 === 1 || still) accent = getComputedStyle(document.documentElement).getPropertyValue('--accent') || '#fff';
         const c = context, at = turn(shown); c.clearRect(-size, -size, size * 2, size * 2);
         const ring = (r, from, to, steps) => { c.beginPath(); for (let i = 0; i <= steps; i++) { const [x, y] = point(from + (to - from) * i / steps, r); i ? c.lineTo(x, y) : c.moveTo(x, y); } };
@@ -244,8 +259,8 @@ void main(){
         const [x, y] = point(at); star = { x, y };
         trail.unshift([x, y]); trail.length = Math.min(trail.length, 14);
         if (!still) trail.forEach(([tx, ty], i) => { c.globalAlpha = (1 - i / 14) * .35; path(tx, ty, cover * .05 * (1 - i / 16), now * .0004); });
-        c.globalAlpha = 1; c.fillStyle = '#fff'; const pulse = still ? 1 : 1 + Math.sin(now * .0024) * .1 * energy; path(x, y, cover * (dragging != null ? .125 : .092) * pulse, still ? 0 : now * .0004);
-        if (handle) { handle.hidden = !head.mine && document.activeElement !== handle; handle.setAttribute('aria-disabled', String(!head.mine)); handle.style.transform = `translate(${x}px,${y}px)`; }
+        c.globalAlpha = 1; c.fillStyle = '#fff'; const pulse = still ? 1 : 1 + Math.sin(now * .0024) * .1 * energy; path(x, y, cover * (dragging != null ? .125 : tight ? .078 : .092) * pulse, still ? 0 : now * .0004);
+        if (handle) { const away = !head.mine && document.activeElement !== handle, off = String(!head.mine); if (handle.hidden !== away) handle.hidden = away; if (handle.getAttribute('aria-disabled') !== off) handle.setAttribute('aria-disabled', off); handle.style.transform = `translate(${x}px,${y}px)`; }
       }
     };
   })();
@@ -253,7 +268,7 @@ void main(){
   /* ---- Deck: the cover in front sets the colour of the page ---- */
   const deck = (() => {
     const list = node('recent-list');
-    let items = [], cards = [], pitch = 0, big = 0, front = -1, visible = false, dirty = true, drag = null, offset = 0, release = 0;
+    let items = [], cards = [], pitch = 0, big = 0, front = -1, visible = false, dirty = true, drag = null, offset = 0, release = 0, calmDown = 0;
     function resize() {
       if (!cards.length) return;
       pitch = cards[0].offsetWidth; big = cards[0].firstElementChild.offsetWidth; offset = cards[0].offsetLeft + pitch / 2 - list.clientWidth / 2; dirty = true;
@@ -263,14 +278,24 @@ void main(){
     function draw() {
       if (!visible || !dirty || !pitch) return;
       dirty = false; const spot = (list.scrollLeft - offset) / pitch, gap = pitch * .5 + big * .5 + pitch * .1;
+      const free = native && !still;
       cards.forEach((card, i) => {
-        const o = i - spot, d = Math.abs(o); if (d > 12) return;
+        const o = i - spot, d = Math.abs(o), close = d <= 5, layer = String(Math.max(1, 20 - Math.round(d)));
+        if (card.isNear !== close) { card.isNear = close; card.classList.toggle('is-near', close); }
+        if (!close) return;
+        if (card.style.zIndex !== layer) card.style.zIndex = layer;
+        if (free) { if (card.placed) { card.placed = false; card.firstElementChild.style.transform = ''; card.style.removeProperty('--near'); } return; }
+        card.placed = true;
         const near = smooth(clamp(1 - d, 0, 1)), place = d <= 1 ? d * gap : gap + (d - 1) * pitch;
         const face = card.firstElementChild; face.style.transform = `translateX(${(Math.sign(o) * place - o * pitch).toFixed(1)}px) scale(${(pitch * .88 / big + (1 - pitch * .88 / big) * near).toFixed(4)})`;
-        card.style.zIndex = String(20 - Math.round(d)); card.style.setProperty('--near', near.toFixed(3));
+        card.style.setProperty('--near', near.toFixed(3));
       });
       const index = clamp(Math.round(spot), 0, cards.length - 1);
-      if (index !== front) { front = index; cards.forEach((card, i) => { card.classList.toggle('is-front', i === index); card.firstElementChild.tabIndex = i === index ? 0 : -1; }); showDeckSong(items[index]); look(); }
+      if (index !== front) { const first = front < 0; front = index; cards.forEach((card, i) => { card.classList.toggle('is-front', i === index); card.firstElementChild.tabIndex = i === index ? 0 : -1; }); 
+        // A fling passes many covers: name and colour wait for the one it settles on.
+        const name = () => { if (items[front]) { showDeckSong(items[front]); look(); } };
+        clearTimeout(calmDown); if (first) name(); else calmDown = setTimeout(name, 110);
+      }
     }
     list?.addEventListener('scroll', () => { dirty = true; wake(); }, { passive: true });
     if (list && 'IntersectionObserver' in window) new IntersectionObserver(([entry]) => { visible = entry.isIntersecting; dirty = true; wake(); }, { rootMargin: '200px' }).observe(list);
@@ -297,8 +322,8 @@ void main(){
   })();
 
   /* ---- The page takes the colour of the cover being looked at ---- */
-  let looked = null;
-  function look(url) { if (url !== undefined) looked = url; focusCover(section === 'recentes' ? deck.cover : looked, section === 'recentes'); }
+  let looked = null; // covers under a mouse; on touch, only the one centred in the deck
+  function look(url) { if (url !== undefined) { if (touch) return; looked = url; } focusCover(section === 'recentes' ? deck.cover : looked, section === 'recentes'); }
   function enterSection(id) { if (id === section) return; section = id; looked = null; look(); movePill(); wake(); }
   function paint(palette, change) {
     let origin = null;
@@ -351,7 +376,7 @@ void main(){
   }
 
   /* ---- One loop for everything; it rests when the tab is hidden ---- */
-  let before = 0, queued = false, pace = 1 / 60, quality = 0, spent = 0, tick = 0, live = false, lastInput = 0;
+  let before = 0, queued = false, pace = 1 / 60, quality = 0, spent = 0, tick = 0, lastInput = 0;
   function frame(now) {
     queued = false;
     // How fast the screen really delivers frames tells whether the device keeps up.
@@ -362,13 +387,14 @@ void main(){
     if (!still && (now - before) / 1000 < (idle ? 1 / 32 : 1 / 64)) { wake(); return; }
     const dt = clamp((now - before) / 1000, .001, .05); before = now;
     const art = node('cover-image'), stage = art?.getBoundingClientRect(), onStage = stage && stage.bottom > 0;
-    for (const item of kinetic.values()) if (item.visible) item.rect = item.host.getBoundingClientRect();
+    if (!touch) for (const item of kinetic.values()) if (item.visible) item.rect = item.host.getBoundingClientRect();
     const playing = document.body.classList.contains('is-audible') || document.body.classList.contains('is-live');
     energy += ((playing ? 1 : .4) - energy) * (1 - Math.exp(-dt * 2)); pointer.near += ((pointer.over ? 1 : 0) - pointer.near) * (1 - Math.exp(-dt * 7));
     ink.light(stage ? stage.left + stage.width / 2 : 0, stage ? stage.top + stage.height / 2 : 0, onStage ? clamp(stage.bottom / viewH * 1.6, 0, 1) : 0);
     ink.draw(dt); orbit.draw(dt, now); deck.draw();
-    const wave = still || quality > 1 ? 0 : .07 + .15 * energy;
-    for (const item of kinetic.values()) if (item.visible && !item.waiting) settle(item, now, item.lines[0].size > 60 ? wave : wave * .6);
+    // On phones the letters stretch when they arrive and then rest; the sway is CSS.
+    const wave = still || touch || quality > 1 ? 0 : .07 + .15 * energy;
+    for (const item of kinetic.values()) if (item.visible && !item.waiting && !item.rest) { settle(item, now, item.lines[0].size > 60 ? wave : wave * .6); item.rest = touch && !item.start; }
     // Weaker devices get a lighter version instead of a stuttering one.
     if (!document.hidden && (!still || ink.fading)) wake();
   }
@@ -376,15 +402,18 @@ void main(){
   function wake() { if (live && !queued) { queued = true; requestAnimationFrame(frame); } }
   function resize() { viewW = document.documentElement.clientWidth; viewH = innerHeight; ink.resize(); orbit.resize(); deck.resize(); movePill(); wake(); }
   addEventListener('resize', resize, { passive: true }); addEventListener('scroll', wake, { passive: true });
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) { before = performance.now(); wake(); } });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { before = performance.now(); tick = 0; wake(); } });
   addEventListener('pointermove', event => {
+    if (event.pointerType === 'touch') return; // a swipe is a scroll, not a brush
     pointer.x = event.clientX; pointer.y = event.clientY; pointer.over = true;
     const moved = Math.hypot(pointer.x - pointer.lastX, pointer.y - pointer.lastY);
     if (moved > 46) { pointer.lastX = pointer.x; pointer.lastY = pointer.y; if (!still) ink.drop(pointer.x, pointer.y, clamp(moved / 260, .16, .5)); }
   }, { passive: true });
   for (const name of ['pointerup', 'pointercancel']) addEventListener(name, event => { if (event.pointerType !== 'mouse') pointer.over = false; }, { passive: true });
   document.documentElement.addEventListener('pointerleave', () => { pointer.over = false; });
-  addEventListener('pointerdown', event => { pointer.x = event.clientX; pointer.y = event.clientY; pointer.over = true; pointer.press = { x: event.clientX, y: event.clientY, at: performance.now() }; if (!still) ink.drop(event.clientX, event.clientY, .9); }, { passive: true, capture: true });
+  addEventListener('pointerdown', event => { pointer.press = { x: event.clientX, y: event.clientY, at: performance.now() }; if (event.pointerType === 'touch') return; pointer.x = event.clientX; pointer.y = event.clientY; pointer.over = true; if (!still) ink.drop(event.clientX, event.clientY, .9); }, { passive: true, capture: true });
+  // On touch only a real tap makes a ripple; starting to scroll doesn't shake the page.
+  addEventListener('click', event => { if (event.pointerType === 'touch' && !still) { ink.drop(event.clientX, event.clientY, .8); wake(); } }, { passive: true, capture: true });
   for (const name of ['pointermove', 'pointerdown', 'keydown', 'wheel', 'touchstart']) addEventListener(name, () => { lastInput = performance.now(); }, { passive: true, capture: true });
   document.addEventListener('DOMContentLoaded', () => { live = true; resize(); if ('ResizeObserver' in window) new ResizeObserver(resize).observe(node('cover-image')); });
   document.fonts?.ready.then(movePill);
@@ -398,10 +427,11 @@ void main(){
     document.documentElement.classList.toggle('calm', still); document.documentElement.classList.toggle('moving', on); showChoice();
     for (const item of kinetic.values()) { item.start = 0; if (on && item.visible) enter(item); else { item.waiting = false; item.host.classList.remove('is-waiting'); } }
     if (!on) ink.rest();
+    deck.resize(); // the covers change hands between the browser and the script
     if (on) { const press = pointer.press || { x: viewW / 2, y: viewH / 2 }; before = performance.now(); ink.splash(press); }
     wake();
   }
   document.addEventListener('DOMContentLoaded', () => { showChoice(); node('motion-toggle')?.addEventListener('click', () => setMotion(still)); });
-  system.addEventListener?.('change', () => { if (!choice) { still = system.matches; if (still) { ink.rest(); for (const item of kinetic.values()) enter(item); } document.documentElement.classList.toggle('calm', still); document.documentElement.classList.toggle('moving', !still); showChoice(); wake(); } });
+  system.addEventListener?.('change', () => { if (!choice) { still = system.matches; if (still) { ink.rest(); for (const item of kinetic.values()) enter(item); } document.documentElement.classList.toggle('calm', still); document.documentElement.classList.toggle('moving', !still); deck.resize(); showChoice(); wake(); } });
   return { get still() { return still; }, letters, leave, paint, look, launch, flip, close, burst, deck, section: enterSection, resize, tick: wake, dragging: () => orbit.dragging, swap: change => !still && document.startViewTransition ? document.startViewTransition(change) : change() };
 })();
